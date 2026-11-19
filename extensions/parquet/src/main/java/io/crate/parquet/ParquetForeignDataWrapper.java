@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 import org.apache.opendal.AsyncExecutor;
 import org.apache.opendal.AsyncOperator;
@@ -40,6 +41,7 @@ import org.elasticsearch.common.settings.Settings;
 import dev.hardwood.InputFile;
 import io.crate.common.io.IOUtils;
 import io.crate.data.BatchIterator;
+import io.crate.data.FilteringBatchIterator;
 import io.crate.data.Row;
 import io.crate.exceptions.InvalidArgumentException;
 import io.crate.exceptions.UnauthorizedException;
@@ -49,6 +51,7 @@ import io.crate.execution.engine.collect.CollectExpression;
 import io.crate.execution.engine.pipeline.InputRowProjector;
 import io.crate.expression.InputFactory;
 import io.crate.expression.InputFactory.Context;
+import io.crate.expression.RowFilter;
 import io.crate.expression.symbol.Symbol;
 import io.crate.fdw.ForeignDataWrapper;
 import io.crate.fdw.ServersMetadata.Server;
@@ -109,7 +112,7 @@ public class ParquetForeignDataWrapper implements ForeignDataWrapper {
 
     @Override
     public boolean supportsQueryPushdown(Symbol query) {
-        return false;
+        return true;
     }
 
     @Override
@@ -136,21 +139,29 @@ public class ParquetForeignDataWrapper implements ForeignDataWrapper {
         }
 
         List<Reference> columns = new ArrayList<>();
+        Consumer<Reference> addRef = ref -> {
+            ColumnIdent col = ref.column();
+            if (!col.isRoot()) {
+                Reference readRef = foreignTable.getReadReference(col.getRoot());
+                assert readRef != null;
+                columns.add(readRef);
+            } else {
+                columns.add(ref);
+            }
+        };
         for (Symbol symbol : collect) {
-            symbol.visit(Reference.class, ref -> {
-                ColumnIdent col = ref.column();
-                if (!col.isRoot()) {
-                    Reference readRef = foreignTable.getReadReference(col.getRoot());
-                    assert readRef != null;
-                    columns.add(readRef);
-                } else {
-                    columns.add(ref);
-                }
-            });
+            symbol.visit(Reference.class, addRef);
         }
-
+        Predicates predicates = Predicates.of(query);
+        // A predicate may reference a column that isn't in the SELECT
+        // statement and that cannot be pushed down. We must include those
+        // references in projection pushdown into Hardwood so that the
+        // FilteringBatchIterator later has the data to filter.
+        predicates.postFilter().visit(Reference.class, addRef);
 
         SourceSymbols sourceRefs = new InputColumns.SourceSymbols(columns);
+        Symbol retainedPredicate = InputColumns.create(predicates.postFilter(), sourceRefs);
+
         List<Symbol> inputColumns = InputColumns.create(collect, sourceRefs);
         Context<CollectExpression<Row, ?>> inputCtx = inputFactory.ctxForInputColumns(txnCtx, inputColumns);
         InputRowProjector inputRowProjector = new InputRowProjector(
@@ -160,7 +171,8 @@ public class ParquetForeignDataWrapper implements ForeignDataWrapper {
 
         AsyncExecutor asyncExecutor = sharedAsyncExecutor.asyncExecutor();
         List<InputFile> inputFiles = urisToInputFiles(asyncExecutor, currentUser, pathsToFiles, options);
-        BatchIterator<Row> it = new ParquetBatchIterator(inputFiles, columns);
+        BatchIterator<Row> it = new ParquetBatchIterator(inputFiles, columns, predicates.pushdownFilter());
+        it = new FilteringBatchIterator<>(it, RowFilter.create(txnCtx, inputFactory, retainedPredicate));
         it = inputRowProjector.apply(it);
         return CompletableFuture.completedFuture(it);
     }

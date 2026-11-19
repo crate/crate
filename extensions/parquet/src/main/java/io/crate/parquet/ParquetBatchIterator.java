@@ -29,7 +29,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.hardwood.InputFile;
+import dev.hardwood.reader.FilterPredicate;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.RowReader;
 import dev.hardwood.reader.ParquetFileReader.RowReaderBuilder;
@@ -43,19 +46,20 @@ import io.crate.metadata.Reference;
 
 public class ParquetBatchIterator implements BatchIterator<Row> {
 
-
     private final Object[] cells;
     private final Row row;
     private ParquetFileReader reader;
     private FileSchema fileSchema;
     private RowReader rowReader;
     private final List<Reference> columns;
+    @Nullable private final FilterPredicate predicates;
     private final List<InputFile> inputFiles;
     private volatile Throwable killed = null;
 
-    public ParquetBatchIterator(List<InputFile> inputFiles, List<Reference> columns) {
+    public ParquetBatchIterator(List<InputFile> inputFiles, List<Reference> columns, @Nullable FilterPredicate predicates) {
         this.inputFiles = inputFiles;
         this.columns = columns;
+        this.predicates = predicates;
         this.cells = new Object[columns.size()];
         this.row = new RowN(cells);
     }
@@ -163,6 +167,9 @@ public class ParquetBatchIterator implements BatchIterator<Row> {
                 builder.projection(ColumnProjection.columns(columns.stream()
                     .map(ref -> ref.column().fqn())
                     .toArray(String[]::new)));
+            }
+            if (predicates != null) {
+                builder.filter(predicates);
             }
             rowReader = builder.build();
         } catch (IOException e) {
