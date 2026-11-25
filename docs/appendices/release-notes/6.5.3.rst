@@ -46,6 +46,9 @@ series.
 Fixes
 =====
 
+- Added overflow handling for interval literals where any of the units exceeds
+  the integer range.
+
 - Added bound checks when indexing literal values exceeding the ``long`` or
   ``int`` range to corresponding columns to avoid silent truncation.
 
