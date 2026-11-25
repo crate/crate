@@ -57,6 +57,11 @@ Changes
 SQL Statements
 --------------
 
+- Improved :ref:`RENAME COLUMN <sql-alter-table-rename-column>` to preserve
+  null-valued object sub-columns when they are renamed. This applies to tables
+  created on CrateDB 6.6.0 or later. Tables created on earlier versions retain
+  the old name for null-valued sub-columns after a rename.
+
 SQL Standard and PostgreSQL Compatibility
 -----------------------------------------
 
