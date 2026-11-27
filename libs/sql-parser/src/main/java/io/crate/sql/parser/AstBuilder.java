@@ -1224,7 +1224,12 @@ class AstBuilder extends SqlBaseParserBaseVisitor<Node> {
         List<QualifiedName> tables = ctx.qname().stream()
             .map(this::getQualifiedName)
             .toList();
-        return new CreatePublication(getIdentText(ctx.name), ctx.ALL() != null, tables);
+        return new CreatePublication(
+            getIdentText(ctx.name),
+            ctx.ALL() != null,
+            tables,
+            extractGenericProperties(ctx.withProperties())
+        );
     }
 
     @Override
