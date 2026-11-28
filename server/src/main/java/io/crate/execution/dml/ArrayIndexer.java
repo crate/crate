@@ -23,7 +23,6 @@ package io.crate.execution.dml;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -70,19 +69,21 @@ public class ArrayIndexer<T> implements ValueIndexer<List<T>> {
     }
 
     public static String toArrayLengthFieldName(Reference arrayRef, Function<ColumnIdent, Reference> getRef) {
-        // If the arrayRef is a descendant of an object array its type can be a readType. i.e. the type of
-        // obj_array['int_col'] is 'int' BUT its readType is 'array(int)'. If so, there is no '_array_length_' indexed
-        // for obj_array['int_col']. Imagine indexing obj_array = [{int_col = 1}, {int_col = 2}], '_array_length_obj_array'
-        // will be indexed but NOT '_array_length_int_col' since its type is an int.
-        // However, queries like array_length(obj_array['int_col'], 1) are valid since the readType of obj_array['int_col']
-        // is an array(int) - [1, 2]. In such cases we can simply use the fact that every element of 'obj_array' there
-        // exists its sub-column 'int_col' such that array_length(obj_array, 1) = array_length(obj_array['int_col'], 1)
-        DataType<?> valueType = Optional
-            .ofNullable(getRef.apply(arrayRef.column())) // null if the arrayRef is dynamically added
-            .orElse(arrayRef).valueType();
+        // A descendant of an object array can have different types - storage types and read types. For example, the
+        // storage type of obj_array['int_col'] is 'int', while its read type is 'array(int)'. obj_array['int_col'] has
+        // no dedicated '_array_length_' field because its storage type is 'int'. When indexing
+        // obj_array = [{int_col = 1}, {int_col = 2}], only '_array_length_obj_array' is indexed.
+        // Queries like array_length(obj_array['int_col'], 1) are still valid because obj_array['int_col'] reads as
+        // [1, 2]. Its first dimension has the same length as obj_array, so the array length field of obj_array can be
+        // used instead.
 
-        // if the arrayRef is a ReadReference
-        if (!arrayRef.valueType().equals(valueType)) {
+        Reference refFromTable = getRef.apply(arrayRef.column());
+        // A dynamic column isn't in the table metadata yet, in which case arrayRef contains its storage type.
+        DataType<?> storageType = refFromTable == null ? arrayRef.valueType() : refFromTable.valueType();
+
+        // If arrayRef is a descendant of an object array and uses a read type that differs
+        // from its storage type, use the array length field of its top-most object-array parent.
+        if (!arrayRef.valueType().equals(storageType)) {
             ColumnIdent topMostObjectArray = null;
             for (var columnIdent = arrayRef.column(); columnIdent != null; columnIdent = columnIdent.getParent()) {
                 if (TableInfo.IS_OBJECT_ARRAY.test(getRef.apply(columnIdent).valueType())) {
@@ -103,7 +104,7 @@ public class ArrayIndexer<T> implements ValueIndexer<List<T>> {
         StorageSupport<?> innerMostStorageSupport = innerMostType.storageSupportSafe();
         ValueIndexer<?> childIndexer = innerMostStorageSupport.valueIndexer(arrayRef.relation(), arrayRef, getRef);
         for (int i = 0; i < ArrayType.dimensions(arrayRef.valueType()) - 1; i++) {
-            childIndexer = new ArrayIndexer<>(childIndexer, getRef, arrayRef);
+            childIndexer = new ArrayIndexer<>(childIndexer, arrayRef);
         }
         // the top most indexer of a multidimensional object array is an ArrayOfObjectIndexer
         // i.e. the indexer for `object[][]`,
@@ -111,8 +112,8 @@ public class ArrayIndexer<T> implements ValueIndexer<List<T>> {
         //      └ArrayIndexer
         //         └ObjectIndexer
         return (ValueIndexer<T>) (innerMostType instanceof ObjectType ?
-            new ArrayOfObjectIndexer<>(childIndexer, getRef, arrayRef) :
-            new ArrayIndexer<>(childIndexer, getRef, arrayRef));
+            new ArrayOfObjectIndexer<>(childIndexer, arrayRef) :
+            new ArrayIndexer<>(childIndexer, arrayRef));
     }
 
     /**
@@ -126,11 +127,11 @@ public class ArrayIndexer<T> implements ValueIndexer<List<T>> {
     protected final Reference reference;
 
     @SuppressWarnings("unchecked")
-    protected ArrayIndexer(ValueIndexer<T> innerIndexer, Function<ColumnIdent, Reference> getRef, Reference reference) {
+    protected ArrayIndexer(ValueIndexer<T> innerIndexer, Reference reference) {
         this.innerIndexer = innerIndexer;
         this.bytesConverter = (Streamer<List<T>>) reference.valueType().streamer();
         this.reference = reference;
-        this.arrayLengthFieldName = toArrayLengthFieldName(reference, getRef);
+        this.arrayLengthFieldName = ARRAY_LENGTH_FIELD_PREFIX + reference.storageIdentLeafName();
     }
 
     @Override
