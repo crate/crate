@@ -23,11 +23,9 @@ package io.crate.execution.dml;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.function.Function;
 
 import org.elasticsearch.common.bytes.BytesReference;
 
-import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.Reference;
 
 /**
@@ -40,8 +38,8 @@ import io.crate.metadata.Reference;
  */
 public class ArrayOfObjectIndexer<T> extends ArrayIndexer<T> {
 
-    ArrayOfObjectIndexer(ValueIndexer<T> innerIndexer, Function<ColumnIdent, Reference> getRef, Reference reference) {
-        super(innerIndexer, getRef, reference);
+    ArrayOfObjectIndexer(ValueIndexer<T> innerIndexer, Reference reference) {
+        super(innerIndexer, reference);
     }
 
     @Override
