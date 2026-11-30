@@ -51,11 +51,13 @@ public class CreatePublicationPlan implements Plan {
                               PlannerContext plannerContext,
                               RowConsumer consumer,
                               Row params, SubQueryResults subQueryResults) throws Exception {
+
         var request = new CreatePublicationRequest(
             plannerContext.transactionContext().sessionSettings().sessionUser().name(),
             analyzedCreatePublication.name(),
-            analyzedCreatePublication.isForAllTables(),
-            analyzedCreatePublication.tables()
+            analyzedCreatePublication.forAllTables(),
+            analyzedCreatePublication.tables(),
+            analyzedCreatePublication.properties()
         );
 
         dependencies.client().execute(TransportCreatePublication.ACTION, request)

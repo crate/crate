@@ -696,7 +696,7 @@ public abstract class AstVisitor<R, C> {
         return visitLiteral(bitString, context);
     }
 
-    public R visitCreatePublication(CreatePublication createPublication, C context) {
+    public R visitCreatePublication(CreatePublication<?> createPublication, C context) {
         return visitStatement(createPublication, context);
     }
 

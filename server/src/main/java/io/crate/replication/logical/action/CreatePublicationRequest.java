@@ -28,20 +28,32 @@ import org.elasticsearch.common.io.stream.StreamOutput;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 
 public class CreatePublicationRequest extends AcknowledgedRequest<CreatePublicationRequest> {
+    // todo maybe move out
+    enum PublishedOperation {
+        INSERT_UPDATE,
+        DELETE,
+    }
 
     private final String owner;
     private final String name;
     private final boolean forAllTables;
     private final List<RelationName> tables;
+    private final EnumSet<PublishedOperation> publish;
 
-    public CreatePublicationRequest(String owner, String name, boolean forAllTables, List<RelationName> tables) {
+    public CreatePublicationRequest(String owner,
+                                    String name,
+                                    boolean forAllTables,
+                                    List<RelationName> tables,
+                                    EnumSet<PublishedOperation> publish) {
         this.owner = owner;
         this.name = name;
         this.forAllTables = forAllTables;
         this.tables = tables;
+        this.publish = publish;
     }
 
     public CreatePublicationRequest(StreamInput in) throws IOException {
@@ -55,6 +67,21 @@ public class CreatePublicationRequest extends AcknowledgedRequest<CreatePublicat
             t.add(new RelationName(in));
         }
         this.tables = List.copyOf(t);
+        // todo handle diff. versions
+        this.publish = in.readEnumSet(PublishedOperation.class);
+    }
+
+    @Override
+    public void writeTo(StreamOutput out) throws IOException {
+        super.writeTo(out);
+        out.writeString(owner);
+        out.writeString(name);
+        out.writeBoolean(forAllTables);
+        out.writeVInt(tables.size());
+        for (var table : tables) {
+            table.writeTo(out);
+        }
+        out.writeEnumSet(publish);
     }
 
     public String owner() {
@@ -71,17 +98,5 @@ public class CreatePublicationRequest extends AcknowledgedRequest<CreatePublicat
 
     public List<RelationName> tables() {
         return tables;
-    }
-
-    @Override
-    public void writeTo(StreamOutput out) throws IOException {
-        super.writeTo(out);
-        out.writeString(owner);
-        out.writeString(name);
-        out.writeBoolean(forAllTables);
-        out.writeVInt(tables.size());
-        for (var table : tables) {
-            table.writeTo(out);
-        }
     }
 }

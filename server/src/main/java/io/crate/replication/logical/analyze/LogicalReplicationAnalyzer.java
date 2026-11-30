@@ -21,6 +21,8 @@
 
 package io.crate.replication.logical.analyze;
 
+import java.util.Set;
+
 import io.crate.analyze.ParamTypeHints;
 import io.crate.analyze.expressions.ExpressionAnalysisContext;
 import io.crate.analyze.expressions.ExpressionAnalyzer;
@@ -52,6 +54,7 @@ import io.crate.sql.tree.Expression;
 import io.crate.sql.tree.GenericProperties;
 
 public class LogicalReplicationAnalyzer {
+    private static final Set<String> SUPPORTED_WITH_PROPERTIES = Set.of("publish");
 
     private final Schemas schemas;
     private final LogicalReplicationService logicalReplicationService;
@@ -65,10 +68,21 @@ public class LogicalReplicationAnalyzer {
         this.nodeCtx = nodeCtx;
     }
 
-    public AnalyzedCreatePublication analyze(CreatePublication createPublication, CoordinatorTxnCtx txnCtx) {
+    public AnalyzedCreatePublication analyze(CreatePublication<Expression> createPublication,
+                                             ParamTypeHints paramTypeHints,
+                                             CoordinatorTxnCtx txnCtx) {
         if (logicalReplicationService.publications().containsKey(createPublication.name())) {
             throw new PublicationAlreadyExistsException(createPublication.name());
         }
+
+        // validate properties
+        var expressionAnalyzer = new ExpressionAnalyzer(
+            txnCtx, nodeCtx, paramTypeHints, FieldProvider.TO_LITERAL_VALIDATE_NAME, null);
+        var exprCtx = new ExpressionAnalysisContext(txnCtx.sessionSettings());
+        GenericProperties<Symbol> properties = createPublication.properties()
+            .map(p -> expressionAnalyzer.convert(p, exprCtx));
+        properties.ensureContainsOnly(SUPPORTED_WITH_PROPERTIES);
+
         var tables = Lists.map(
             createPublication.tables(),
             q -> {
@@ -83,7 +97,12 @@ public class LogicalReplicationAnalyzer {
             }
         );
 
-        return new AnalyzedCreatePublication(createPublication.name(), createPublication.forAllTables(), tables);
+        return new AnalyzedCreatePublication(
+            createPublication.name(),
+            createPublication.forAllTables(),
+            tables,
+            properties
+        );
     }
 
     public AnalyzedDropPublication analyze(DropPublication dropPublication,

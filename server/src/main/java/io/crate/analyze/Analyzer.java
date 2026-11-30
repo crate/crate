@@ -744,9 +744,13 @@ public class Analyzer {
         }
 
         @Override
-        public AnalyzedStatement visitCreatePublication(CreatePublication createPublication,
+        public AnalyzedStatement visitCreatePublication(CreatePublication<?> createPublication,
                                                         Analysis context) {
-            return logicalReplicationAnalyzer.analyze(createPublication, context.transactionContext());
+            return logicalReplicationAnalyzer.analyze(
+                (CreatePublication<Expression>) createPublication,
+                context.paramTypeHints(),
+                context.transactionContext()
+            );
         }
 
         @Override

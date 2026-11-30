@@ -72,7 +72,7 @@ public class LogicalReplicationAnalyzerTest extends CrateDummyClusterServiceUnit
         var e = SQLExecutor.of(clusterService);
         AnalyzedCreatePublication stmt = e.analyze("CREATE PUBLICATION pub1 FOR ALL TABLES");
         assertThat(stmt.tables()).isEmpty();
-        assertThat(stmt.isForAllTables()).isTrue();
+        assertThat(stmt.forAllTables()).isTrue();
     }
 
     @Test
@@ -80,7 +80,7 @@ public class LogicalReplicationAnalyzerTest extends CrateDummyClusterServiceUnit
         var e = SQLExecutor.of(clusterService);
         AnalyzedCreatePublication stmt = e.analyze("CREATE PUBLICATION pub1");
         assertThat(stmt.tables()).isEmpty();
-        assertThat(stmt.isForAllTables()).isFalse();
+        assertThat(stmt.forAllTables()).isFalse();
     }
 
     @Test

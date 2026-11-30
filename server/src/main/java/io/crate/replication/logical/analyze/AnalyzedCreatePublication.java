@@ -25,33 +25,17 @@ import io.crate.analyze.AnalyzedStatementVisitor;
 import io.crate.analyze.DDLStatement;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.RelationName;
+import io.crate.sql.tree.GenericProperties;
 
 import java.util.List;
 import java.util.function.Consumer;
 
-public class AnalyzedCreatePublication implements DDLStatement {
-
-    private final String name;
-    private final boolean forAllTables;
-    private final List<RelationName> tables;
-
-    public AnalyzedCreatePublication(String name, boolean forAllTables, List<RelationName> tables) {
-        this.name = name;
-        this.forAllTables = forAllTables;
-        this.tables = tables;
-    }
-
-    public String name() {
-        return name;
-    }
-
-    public boolean isForAllTables() {
-        return forAllTables;
-    }
-
-    public List<RelationName> tables() {
-        return tables;
-    }
+public record AnalyzedCreatePublication(
+    String name,
+    boolean forAllTables,
+    List<RelationName> tables,
+    GenericProperties<Symbol> properties
+) implements DDLStatement {
 
     @Override
     public void visitSymbols(Consumer<? super Symbol> consumer) {
