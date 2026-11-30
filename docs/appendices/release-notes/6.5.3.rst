@@ -208,3 +208,6 @@ Fixes
       );
       INSERT INTO t (id, v, o) VALUES (1, 1, NULL);
       UPDATE t SET v = 2 WHERE id = 1;
+
+- Fixed an issue that could cause ``DELETE FROM`` statements which match a
+  large number of records to cause a node to crash with an out of memory error.

@@ -694,8 +694,17 @@ public abstract class Engine implements Closeable {
      */
     public abstract long getLastSyncedGlobalCheckpoint();
 
-    /** How much heap is used that would be freed by a refresh.  Note that this may throw {@link AlreadyClosedException}. */
+    /**
+     * @return total bytes used by indexing or deletes,
+     * including memory not freed by a refresh (delete tombstones).
+     * Note that this may throw {@link AlreadyClosedException}.
+     */
     public abstract long getIndexBufferRAMBytesUsed();
+
+    /** How much heap is used that would be freed by a refresh.
+     * Note that this may throw {@link AlreadyClosedException}.
+     */
+    public abstract long getIndexBufferRAMBytesUsedForRefresh();
 
     final Segment[] getSegmentInfo(SegmentInfos lastCommittedSegmentInfos) {
         ensureOpen();
