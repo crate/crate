@@ -37,7 +37,10 @@ public class RewriteLeftOuterJoinToHashJoin implements Rule<JoinPlan> {
     private final Pattern<JoinPlan> pattern =
         typeOf(JoinPlan.class)
             .with(j -> j.joinType() == JoinType.LEFT &&
-                EquiJoinDetector.isEquiJoin(j.joinCondition()));
+                EquiJoinDetector.containsHashJoinSymbols(
+                    j.lhs().relationNames(),
+                    j.rhs().relationNames(),
+                    j.joinCondition()));
 
     @Override
     public Pattern<JoinPlan> pattern() {
