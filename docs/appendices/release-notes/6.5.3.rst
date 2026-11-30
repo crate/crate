@@ -46,6 +46,14 @@ series.
 Fixes
 =====
 
+- Fixed an issue where inserting into a table that is partitioned by a
+  sub-column of an ``OBJECT`` column, which has a ``DEFAULT`` expression, would
+  put the row into the partition of the default value instead of the partition
+  of the value explicitly provided within the object, e.g.::
+
+      CREATE TABLE t (o OBJECT AS (k INTEGER DEFAULT 7)) PARTITIONED BY (o['k']);
+      INSERT INTO t (o) VALUES ({k=5});
+
 - Fixed a ``ClassCastException`` that could happen trying to encode values as
   ``json`` to PostgreSQL clients.
 
