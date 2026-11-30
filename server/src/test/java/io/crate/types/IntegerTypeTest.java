@@ -21,10 +21,11 @@
 
 package io.crate.types;
 
-import static io.crate.testing.Asserts.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Map;
 
 import org.junit.Test;
@@ -94,6 +95,13 @@ public class IntegerTypeTest extends DataTypeTestCase<Integer> {
     @Test
     public void test_cast_numeric_with_fraction_to_integer_looses_fraction() {
         assertThat(IntegerType.INSTANCE.implicitCast(BigDecimal.valueOf(12.12))).isEqualTo(12);
+    }
+
+    @Test
+    public void test_fails_on_casts_that_dont_fit_int_range() throws Exception {
+        assertThatThrownBy(() -> IntegerType.INSTANCE.implicitCast(new BigInteger("9223372036854775808")))
+            .isExactlyInstanceOf(ArithmeticException.class)
+            .hasMessage("BigInteger out of int range");
     }
 
 }
