@@ -21,7 +21,7 @@
 
 package io.crate.types;
 
-import static io.crate.testing.Asserts.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
@@ -85,5 +85,13 @@ public class DoubleTypeTest extends DataTypeTestCase<Double> {
         assertThatThrownBy(() -> DoubleType.INSTANCE.implicitCast(new BigDecimal(Double.MAX_VALUE).add(BigDecimal.TEN)))
             .isExactlyInstanceOf(IllegalArgumentException.class)
             .hasMessageStartingWith("double precision value out of range: ");
+    }
+
+    @Test
+    public void test_follows_IEEE_754_cmp_rules() throws Exception {
+        Double v1 = 0.0d;
+        Double v2 = -0.0d;
+        assertThat(DoubleType.INSTANCE.valueEq(v1, v2)).isTrue();
+        assertThat(DoubleType.INSTANCE.compare(v1, v2)).isEqualTo(0);
     }
 }
