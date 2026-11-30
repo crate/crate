@@ -173,4 +173,9 @@ public class SubscriptFunctionTest extends ScalarTestCase {
         Symbol symbol = sqlExpressions.asSymbol("(obj_typed || {c=1})['a']['b']");
         assertThat(symbol).isFunction("subscript_obj", DataTypes.INTEGER);
     }
+
+    @Test
+    public void test_subscript_on_object_array_with_null_element() {
+        assertEvaluate("[{x=10}, NULL, {x=2}]['x']", Arrays.asList(10, null, 2));
+    }
 }
