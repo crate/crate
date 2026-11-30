@@ -46,6 +46,9 @@ series.
 Fixes
 =====
 
+- Fixed a ``ClassCastException`` that could happen trying to encode values as
+  ``json`` to PostgreSQL clients.
+
 - Added overflow handling for interval literals where any of the units exceeds
   the integer range.
 
