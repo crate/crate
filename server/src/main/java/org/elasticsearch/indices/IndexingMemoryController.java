@@ -166,6 +166,11 @@ public class IndexingMemoryController implements IndexingOperationListener, Clos
         return shard.getIndexBufferRAMBytesUsed();
     }
 
+    /** returns how much heap a refresh of this shard would free */
+    protected long getIndexBufferRAMBytesUsedForRefresh(IndexShard shard) {
+        return shard.getIndexBufferRAMBytesUsedForRefresh();
+    }
+
     /** returns how many bytes this shard is currently writing to disk */
     protected long getShardWritingBytes(IndexShard shard) {
         return shard.getWritingBytes();
@@ -218,12 +223,20 @@ public class IndexingMemoryController implements IndexingOperationListener, Clos
         }
     }
 
+    /**
+     * Used for throttling the shards, starting with the ones with the most memory usage.
+     * We refresh before processing each shard and such free memory.
+     * For deletes not all used memory can be released (tombstones),
+     * so bytesFreedByRefresh is used to account memory, released after processing each queue item.
+     */
     private static final class ShardAndBytesUsed implements Comparable<ShardAndBytesUsed> {
         final long bytesUsed;
+        final long bytesFreedByRefresh;
         final IndexShard shard;
 
-        ShardAndBytesUsed(long bytesUsed, IndexShard shard) {
+        ShardAndBytesUsed(long bytesUsed, long bytesFreedByRefresh, IndexShard shard) {
             this.bytesUsed = bytesUsed;
+            this.bytesFreedByRefresh = bytesFreedByRefresh;
             this.shard = shard;
         }
 
@@ -332,14 +345,24 @@ public class IndexingMemoryController implements IndexingOperationListener, Clos
                     // How many heap bytes this shard is currently using
                     long shardBytesUsed = getIndexBufferRAMBytesUsed(shard);
 
+                    // How many heap bytes will be released after refresh.
+                    long bytesFreedByRefresh = getIndexBufferRAMBytesUsedForRefresh(shard);
+
                     // Only count up bytes not already being refreshed:
                     shardBytesUsed -= shardWritingBytes;
+                    bytesFreedByRefresh -= shardWritingBytes;
 
                     // If the refresh completed just after we pulled shardWritingBytes and before we pulled shardBytesUsed, then we could
                     // have a negative value here.  So we just skip this shard since that means it's now using very little heap:
                     if (shardBytesUsed < 0) {
                         continue;
                     }
+
+                    // Same as above, we could have a negative value here.
+                    // But we don't skip the shard, since it can use a lot of
+                    // heap via tombstones, even if a refresh frees very little.
+                    // We process the shard, but don't count any relief from its refresh.
+                    bytesFreedByRefresh = Math.max(0, bytesFreedByRefresh);
 
                     if (shardBytesUsed > 0) {
                         if (LOGGER.isTraceEnabled()) {
@@ -349,7 +372,7 @@ public class IndexingMemoryController implements IndexingOperationListener, Clos
                                 LOGGER.trace("shard [{}] is using [{}] heap, not writing any bytes", shard.shardId(), shardBytesUsed);
                             }
                         }
-                        queue.add(new ShardAndBytesUsed(shardBytesUsed, shard));
+                        queue.add(new ShardAndBytesUsed(shardBytesUsed, bytesFreedByRefresh, shard));
                     }
                 }
 
@@ -360,7 +383,7 @@ public class IndexingMemoryController implements IndexingOperationListener, Clos
                     ShardAndBytesUsed largest = queue.poll();
                     LOGGER.debug("write indexing buffer to disk for shard [{}] to free up its [{}] indexing buffer", largest.shard.shardId(), new ByteSizeValue(largest.bytesUsed));
                     writeIndexingBufferAsync(largest.shard);
-                    totalBytesUsed -= largest.bytesUsed;
+                    totalBytesUsed -= largest.bytesFreedByRefresh;
                     if (doThrottle && throttled.contains(largest.shard) == false) {
                         LOGGER.info("now throttling indexing for shard [{}]: segment writing can't keep up", largest.shard.shardId());
                         throttled.add(largest.shard);
