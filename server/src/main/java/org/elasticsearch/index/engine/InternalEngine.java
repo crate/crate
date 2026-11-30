@@ -2047,6 +2047,15 @@ public class InternalEngine extends Engine {
     @Override
     public long getIndexBufferRAMBytesUsed() {
         // We don't guard w/ readLock here, so we could throw AlreadyClosedException
+        // We throttle deletes since https://github.com/crate/crate/pull/13765/.
+        // We must use versionMap.ramBytesUsed() as it accounts for tombstones
+        // that can occupy a lot of RAM during bulk DELETE (and they are not cleared during refresh).
+        return indexWriter.ramBytesUsed() + versionMap.ramBytesUsed();
+    }
+
+    @Override
+    public long getIndexBufferRAMBytesUsedForRefresh() {
+        // We don't guard w/ readLock here, so we could throw AlreadyClosedException
         return indexWriter.ramBytesUsed() + versionMap.ramBytesUsedForRefresh();
     }
 
