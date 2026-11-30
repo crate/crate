@@ -213,7 +213,9 @@ public class SubscriptFunction extends Scalar<Object, Object> {
 
     static Object lookupByName(List<DataType<?>> argTypes, Object base, Object name, boolean errorOnUnknownObjectKey) {
         DataType<?> baseType = argTypes.getFirst();
-        if (base instanceof List<?> list) {
+        if (base == null) {
+            return null;
+        } else if (base instanceof List<?> list) {
             List<Object> result = new ArrayList<>(list.size());
             for (Object item : list) {
                 ArrayList<DataType<?>> unnestedArgTypes = new ArrayList<>();

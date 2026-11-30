@@ -85,3 +85,11 @@ Fixes
 
 - Fixed an issue that incorrectly allowed dropping subscribed tables by
   ``DROP SCHEMA CASCADE``.
+
+- Fixed an issue that caused a subscript on an ``ARRAY(OBJECT)`` containing
+  ``NULL`` elements to fail with a ``Base argument to subscript must be an
+  object or array-of-objects, not null`` error when the ``ARRAY(OBJECT)`` is
+  returned from a subquery e.g.::
+
+      SELECT a['x'] FROM (SELECT [{x=1}, NULL, {x=3}] AS a) t
+
