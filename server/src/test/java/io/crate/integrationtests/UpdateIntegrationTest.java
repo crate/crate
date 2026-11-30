@@ -28,6 +28,7 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 
@@ -1612,5 +1613,19 @@ public class UpdateIntegrationTest extends IntegTestCase {
         execute("refresh table t");
         execute("select * from t");
         assertThat(response).hasRows("1| {a=10, b=211}| {c=200}");
+    }
+
+
+    @Test
+    public void test_setting_object_to_null_raises_error_if_object_has_not_null_constraints() throws Exception {
+        execute("create table tbl (id int primary key, o object (strict) as (x int not null))");
+
+        // updateById
+        assertSQLError(() -> execute("update tbl set o = null where id = 1"))
+            .hasMessageContaining("\"o['x']\" must not be null");
+
+        // updateByQuery
+        assertSQLError(() -> execute("update tbl set o = null"))
+            .hasMessageContaining("\"o['x']\" must not be null");
     }
 }
