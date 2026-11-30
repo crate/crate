@@ -34,16 +34,23 @@ import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
+import io.crate.analyze.expressions.ExpressionAnalysisContext;
+import io.crate.analyze.expressions.ExpressionAnalyzer;
 import io.crate.analyze.relations.AnalyzedRelation;
 import io.crate.common.collections.Maps;
 import io.crate.execution.dsl.projection.builder.InputColumns;
+import io.crate.expression.operator.all.AllNeqOperator;
+import io.crate.expression.scalar.SubscriptFunctions;
+import io.crate.expression.scalar.conditional.CaseFunction;
 import io.crate.expression.symbol.InputColumn;
 import io.crate.expression.symbol.Literal;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.GeneratedReference;
+import io.crate.metadata.NodeContext;
 import io.crate.metadata.Reference;
+import io.crate.metadata.TransactionContext;
 
 
 public class AnalyzedInsertStatement implements AnalyzedStatement {
@@ -69,7 +76,9 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
                             List<Reference> targetColumns,
                             boolean ignoreDuplicateKeys,
                             Map<Reference, Symbol> onDuplicateKeyAssignments,
-                            @Nullable List<Symbol> returnValues) {
+                            @Nullable List<Symbol> returnValues,
+                            TransactionContext txnCtx,
+                            NodeContext nodeCtx) {
         this.targetTable = tableInfo;
         this.subQueryRelation = subQueryRelation;
         this.ignoreDuplicateKeys = ignoreDuplicateKeys;
@@ -92,7 +101,9 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
                 List.of(clusteredBy),
                 generatedColumns,
                 defaultExpressionColumns,
-                false
+                false,
+                txnCtx,
+                nodeCtx
             );
             Symbol clusteredBySymbol = clusteredBySymbols.isEmpty() ? null : clusteredBySymbols.getFirst();
             this.clusteredBySymbol = clusteredBySymbol == Literal.NULL ? null : clusteredBySymbol;
@@ -107,7 +118,9 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
                 tableInfo.primaryKey(),
                 generatedColumns,
                 defaultExpressionColumns,
-                true);
+                true,
+                txnCtx,
+                nodeCtx);
         }
         this.partitionedBySymbols = symbolsFromTargetColumnPositionOrGeneratedExpression(
             columnPositions,
@@ -115,7 +128,9 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
             tableInfo.partitionedBy(),
             generatedColumns,
             defaultExpressionColumns,
-            false);
+            false,
+            txnCtx,
+            nodeCtx);
         this.returnValues = returnValues;
     }
 
@@ -136,7 +151,9 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
                                                                               List<ColumnIdent> columns,
                                                                               Map<ColumnIdent, GeneratedReference> generatedColumns,
                                                                               Map<ColumnIdent, Reference> defaultExpressionColumns,
-                                                                              boolean alwaysRequireColumn) {
+                                                                              boolean alwaysRequireColumn,
+                                                                              TransactionContext txnCtx,
+                                                                              NodeContext nodeCtx) {
         if (columns.isEmpty()) {
             return Collections.emptyList();
         }
@@ -148,11 +165,18 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
                 final Symbol symbol;
                 var reference = defaultExpressionColumns.get(column);
                 if (reference != null) {
-                    symbol = InputColumns.create(
+                    Symbol defaultValue = InputColumns.create(
                         requireNonNull(
                             reference.defaultExpression(),
                             "Column " + column + " must contain a default expression"),
                         sourceSymbols);
+                    Integer rootPosition = column.isRoot() ? null : targetColumnMap.get(column.getRoot());
+                    if (rootPosition == null) {
+                        symbol = defaultValue;
+                    } else {
+                        InputColumn root = new InputColumn(rootPosition, targetColumns.get(rootPosition).valueType());
+                        symbol = childValueOrDefault(root, column.path(), defaultValue, txnCtx, nodeCtx);
+                    }
                 } else {
                     GeneratedReference generatedRef = generatedColumns.get(column);
                     if (generatedRef == null) {
@@ -183,6 +207,44 @@ public class AnalyzedInsertStatement implements AnalyzedStatement {
             }
         }
         return symbols;
+    }
+
+    /**
+     * Creates a symbol resolving the value of a child column within the given root object,
+     * the same way that the indexer applies the DEFAULT of a child column:
+     * <ul>
+     *   <li>If any key along the path is missing, the default applies</li>
+     *   <li>Otherwise (including explicit NULL values or NULL parents) the value within the object is used</li>
+     * </ul>
+     * <pre>
+     * CASE
+     *   WHEN 'a' <> ALL(object_keys(root)) THEN default
+     *   WHEN 'b' <> ALL(object_keys(root['a'])) THEN default
+     *   ELSE root['a']['b']
+     * END
+     * </pre>
+     * A NULL parent results in a NULL condition, falling through to the subscript, which then also returns NULL.
+     */
+    private static Symbol childValueOrDefault(Symbol root,
+                                              List<String> path,
+                                              Symbol defaultValue,
+                                              TransactionContext txnCtx,
+                                              NodeContext nodeCtx) {
+        ExpressionAnalysisContext context = new ExpressionAnalysisContext(txnCtx.sessionSettings());
+        List<Symbol> caseArgs = new ArrayList<>(2 + path.size() * 2);
+        caseArgs.add(Literal.BOOLEAN_TRUE);
+        caseArgs.add(requireNonNull(SubscriptFunctions.tryCreateSubscript(root, path)));
+        for (int i = 0; i < path.size(); i++) {
+            Symbol parent = i == 0
+                ? root
+                : requireNonNull(SubscriptFunctions.tryCreateSubscript(root, path.subList(0, i)));
+            Symbol keys = ExpressionAnalyzer.allocateFunction(
+                "object_keys", List.of(parent), null, context, txnCtx, nodeCtx);
+            caseArgs.add(ExpressionAnalyzer.allocateFunction(
+                AllNeqOperator.NAME, List.of(Literal.of(path.get(i)), keys), null, context, txnCtx, nodeCtx));
+            caseArgs.add(defaultValue);
+        }
+        return ExpressionAnalyzer.allocateFunction(CaseFunction.NAME, caseArgs, null, context, txnCtx, nodeCtx);
     }
 
     @Nullable
