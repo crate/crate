@@ -119,4 +119,12 @@ public class FloatTypeTest extends DataTypeTestCase<Float> {
             .isExactlyInstanceOf(ClassCastException.class)
             .hasMessage("Can't cast '{}' to real");
     }
+
+    @Test
+    public void test_follows_IEEE_754_cmp_rules() throws Exception {
+        Float v1 = 0.0f;
+        Float v2 = -0.0f;
+        assertThat(FloatType.INSTANCE.valueEq(v1, v2)).isTrue();
+        assertThat(FloatType.INSTANCE.compare(v1, v2)).isEqualTo(0);
+    }
 }

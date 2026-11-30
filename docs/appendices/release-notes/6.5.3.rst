@@ -46,6 +46,9 @@ series.
 Fixes
 =====
 
+- Fixed 0.0 == -0.0 comparison for ``float4`` and ``float8`` types to honor IEEE
+  754 floating-point comparison rules and return ``true`` instead of ``false``.
+
 - Queries with a limit or offset higher than the integer max value now cause a
   failure instead of silently wrapping.
 
