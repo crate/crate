@@ -46,6 +46,17 @@ series.
 Fixes
 =====
 
+- Added bound checks when indexing literal values exceeding the ``long`` or
+  ``int`` range to corresponding columns to avoid silent truncation.
+
+- Fixed handling of ``NOT NULL`` constraints in an ``UPDATE`` statement for
+  child columns of objects to return a ``<column> must not be null`` error
+  instead of a more cryptic ``NullPointerException`` if the constraint wasn't
+  satisfied due to a ``<column> = null`` assignment.
+
+- Fixed 0.0 == -0.0 comparison for ``float4`` and ``float8`` types to honor IEEE
+  754 floating-point comparison rules and return ``true`` instead of ``false``.
+
 - Queries with a limit or offset higher than the integer max value now cause a
   failure instead of silently wrapping.
 

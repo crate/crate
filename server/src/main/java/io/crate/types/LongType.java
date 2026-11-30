@@ -23,6 +23,7 @@ package io.crate.types;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -124,6 +125,8 @@ public class LongType extends IntegralType<Long> implements FixedWidthType, Stre
                 throw new IllegalArgumentException(getName() + " value out of range: " + value);
             }
             return ((BigDecimal) value).longValue();
+        } else if (value instanceof BigInteger bigInt) {
+            return bigInt.longValueExact();
         } else if (value instanceof Number number) {
             return number.longValue();
         } else {

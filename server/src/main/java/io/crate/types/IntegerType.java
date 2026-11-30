@@ -23,6 +23,7 @@ package io.crate.types;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -134,6 +135,8 @@ public class IntegerType extends IntegralType<Integer> implements Streamer<Integ
                 throw new IllegalArgumentException(getName() + " value out of range: " + value);
             }
             return ((BigDecimal) value).intValue();
+        } else if (value instanceof BigInteger bigint) {
+            return bigint.intValueExact();
         } else if (value instanceof Number number) {
             return ofNumber(number);
         } else if (value instanceof Regclass regclass) {
