@@ -31,7 +31,6 @@ import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
 import static io.netty.handler.codec.http.HttpResponseStatus.CONFLICT;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 import static org.assertj.core.data.Offset.offset;
@@ -1416,6 +1415,26 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
         assertThat(execute("insert into t (o) (select {x=10} from sys.cluster)").rowCount()).isEqualTo(1L);
     }
 
+    @Test
+    public void test_insert_explicit_value_into_partitioned_by_nested_child_column_with_default() throws Exception {
+        execute("create table t (id int, o object as (a object as (b int default 7))) partitioned by (o['a']['b'])");
+        execute("insert into t (id, o) values (1, {a={b=5}}), (2, {a={}}), (3, {a=null}), (4, {}), (5, null), (6, {a={b=null}})");
+        execute("insert into t (id, o) (select 7, {a={b=6}})");
+        execute("insert into t (id) values (8)");
+        execute("refresh table t");
+        execute("select id, o['a']['b'] from t order by id");
+        assertThat(response).hasRows(
+            "1| 5",
+            "2| 7",
+            "3| NULL",
+            "4| 7",
+            "5| NULL",
+            "6| NULL",
+            "7| 6",
+            "8| 7"
+        );
+    }
+
     /**
      * Test that when an error happens on the primary, the record should never be inserted on the replica.
      * Since we cannot force a select statement to be executed on a replica, we repeat this test to increase the chance.
@@ -1841,7 +1860,7 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
         execute("refresh table tbl");
         execute("""
             INSERT INTO tbl (col1, ts, v) VALUES ('A', '2023-05-29 19:00'::TIMESTAMP, 2)
-            ON CONFLICT (col1, \"month\", ts) DO UPDATE SET v = excluded.v
+            ON CONFLICT (col1, "month", ts) DO UPDATE SET v = excluded.v
             """
         );
         execute("refresh table tbl");
@@ -1981,8 +2000,8 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
             )
             """);
         execute("""
-            INSERT INTO tbl (real_id, \"date\", value) VALUES (6, '2030-11-15 12:13:13', 99999)
-            ON CONFLICT (real_id, \"date\", year)
+            INSERT INTO tbl (real_id, "date", value) VALUES (6, '2030-11-15 12:13:13', 99999)
+            ON CONFLICT (real_id, "date", year)
             DO UPDATE SET value = excluded.value
             """);
         execute("refresh table tbl");
@@ -1991,8 +2010,8 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
             "2030| 99999.0"
         );
         execute("""
-            INSERT INTO tbl (real_id, \"date\", value) VALUES (6, '2030-11-15 12:13:13', 99998)
-            ON CONFLICT (real_id, \"date\", year)
+            INSERT INTO tbl (real_id, "date", value) VALUES (6, '2030-11-15 12:13:13', 99998)
+            ON CONFLICT (real_id, "date", year)
             DO UPDATE SET value = excluded.value
             """);
         execute("refresh table tbl");

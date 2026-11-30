@@ -28,10 +28,10 @@ import static io.crate.testing.Asserts.isInputColumn;
 import static io.crate.testing.Asserts.isLiteral;
 import static io.crate.testing.Asserts.isReference;
 import static io.crate.testing.Asserts.toCondition;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -39,18 +39,25 @@ import org.junit.Before;
 import org.junit.Test;
 
 import io.crate.analyze.relations.TableFunctionRelation;
+import io.crate.data.Input;
+import io.crate.data.Row;
+import io.crate.data.RowN;
 import io.crate.exceptions.ColumnUnknownException;
 import io.crate.exceptions.ColumnValidationException;
+import io.crate.execution.engine.collect.CollectExpression;
+import io.crate.expression.InputFactory;
 import io.crate.expression.scalar.CurrentDateFunction;
 import io.crate.expression.scalar.SubstrFunction;
 import io.crate.expression.scalar.arithmetic.ArrayFunction;
 import io.crate.expression.scalar.cast.ImplicitCastFunction;
+import io.crate.expression.scalar.conditional.CaseFunction;
 import io.crate.expression.scalar.timestamp.NowFunction;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.InputColumn;
 import io.crate.expression.symbol.ParameterSymbol;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.tablefunctions.ValuesFunction;
+import io.crate.metadata.CoordinatorTxnCtx;
 import io.crate.metadata.Reference;
 import io.crate.sql.parser.ParsingException;
 import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
@@ -109,6 +116,18 @@ public class InsertAnalyzerTest extends CrateDummyClusterServiceUnitTest {
                 "  b text default 'hello'," +
                 "  c int" +
                 ")"
+            )
+            .addTable(
+                "create table doc.parted_obj_default (" +
+                "  id int," +
+                "  o object as (k int default 7)" +
+                ") partitioned by (o['k'])"
+            )
+            .addTable(
+                "create table doc.parted_nested_obj_default (" +
+                "  id int," +
+                "  o object as (a object as (b int default 7))" +
+                ") partitioned by (o['a']['b'])"
             );
     }
 
@@ -609,5 +628,41 @@ public class InsertAnalyzerTest extends CrateDummyClusterServiceUnitTest {
             .isExactlyInstanceOf(IllegalArgumentException.class)
             .hasMessage(
                 "Cannot convert VALUES element in row 2 of type `text_array` to `text` for `name`");
+    }
+
+    @Test
+    public void test_partitioned_by_child_with_default_uses_default_if_root_is_not_inserted() {
+        AnalyzedInsertStatement stmt = e.analyze("insert into doc.parted_obj_default (id) values (1)");
+        assertThat(stmt.partitionedBySymbols()).satisfiesExactly(isLiteral(7));
+    }
+
+    @Test
+    public void test_partitioned_by_nested_child_with_default_uses_value_from_object_if_present() {
+        AnalyzedInsertStatement stmt = e.analyze(
+            "insert into doc.parted_nested_obj_default (id, o) values (1, {a={b=5}})");
+        assertThat(stmt.partitionedBySymbols()).satisfiesExactly(
+            s -> assertThat(s).isFunction(CaseFunction.NAME));
+        Symbol partitionSymbol = stmt.partitionedBySymbols().getFirst();
+
+        assertThat(evaluate(partitionSymbol, 1, Map.of("a", Map.of("b", 5)))).isEqualTo(5);
+        // missing key on any level -> default
+        assertThat(evaluate(partitionSymbol, 1, Map.of("a", Map.of()))).isEqualTo(7);
+        assertThat(evaluate(partitionSymbol, 1, Map.of())).isEqualTo(7);
+        // explicit null on any level -> null
+        assertThat(evaluate(partitionSymbol, 1, Map.of("a", Collections.singletonMap("b", null)))).isNull();
+        assertThat(evaluate(partitionSymbol, 1, Collections.singletonMap("a", null))).isNull();
+        assertThat(evaluate(partitionSymbol, 1, null)).isNull();
+    }
+
+    private Object evaluate(Symbol symbol, Object... rowValues) {
+        InputFactory inputFactory = new InputFactory(e.nodeCtx);
+        InputFactory.Context<CollectExpression<Row, ?>> ctx =
+            inputFactory.ctxForInputColumns(CoordinatorTxnCtx.systemTransactionContext());
+        Input<?> input = ctx.add(symbol);
+        Row row = new RowN(rowValues);
+        for (CollectExpression<Row, ?> expression : ctx.expressions()) {
+            expression.setNextRow(row);
+        }
+        return input.value();
     }
 }
