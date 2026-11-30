@@ -210,12 +210,19 @@ public class DoubleType extends NumberType<Double> implements FixedWidthType, St
 
     @Override
     public boolean valueEq(Double val1, Double val2) {
-        return val1.equals(val2);
+        double v1 = (double) val1;
+        double v2 = (double) val2;
+        return v1 == v2;
     }
 
     @Override
     public int compare(Double val1, Double val2) {
-        return Double.compare(val1, val2);
+        double v1 = (double) val1;
+        double v2 = (double) val2;
+        if (v1 == v2) {
+            return 0;
+        }
+        return Double.compare(v1, v2);
     }
 
     @Override
