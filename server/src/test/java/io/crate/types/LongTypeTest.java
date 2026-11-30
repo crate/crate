@@ -21,10 +21,11 @@
 
 package io.crate.types;
 
-import static io.crate.testing.Asserts.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Map;
 
 import org.junit.Test;
@@ -123,5 +124,12 @@ public class LongTypeTest extends DataTypeTestCase<Long> {
     @Test
     public void test_cast_numeric_with_fraction_to_long_looses_fraction() {
         assertThat(LongType.INSTANCE.implicitCast(BigDecimal.valueOf(12.12))).isEqualTo(12L);
+    }
+
+    @Test
+    public void test_fails_on_casts_that_dont_fit_long_range() throws Exception {
+        assertThatThrownBy(() -> LongType.INSTANCE.implicitCast(new BigInteger("9223372036854775808")))
+            .isExactlyInstanceOf(ArithmeticException.class)
+            .hasMessage("BigInteger out of long range");
     }
 }
