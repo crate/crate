@@ -1692,6 +1692,21 @@ public class IndexShard extends AbstractIndexShardComponent {
         }
     }
 
+    /**
+     * Returns number of heap bytes that would be freed by a refresh for this shard, or 0 if the shard is closed
+     */
+    public long getIndexBufferRAMBytesUsedForRefresh() {
+        Engine engine = getEngineOrNull();
+        if (engine == null) {
+            return 0;
+        }
+        try {
+            return engine.getIndexBufferRAMBytesUsedForRefresh();
+        } catch (AlreadyClosedException ex) {
+            return 0;
+        }
+    }
+
     public void addShardFailureCallback(Consumer<ShardFailure> onShardFailure) {
         this.shardEventListener.delegates.add(onShardFailure);
     }
