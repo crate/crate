@@ -21,11 +21,18 @@
 
 package io.crate.protocols.postgres.types;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
 import io.crate.common.collections.MapBuilder;
+import io.crate.metadata.RelationLookup;
+import io.crate.metadata.RelationName;
 
 public class JsonTypeTest extends BasePGTypeTest<Object> {
 
@@ -52,5 +59,27 @@ public class JsonTypeTest extends BasePGTypeTest<Object> {
             123, 34, 102, 111, 111, 34, 58, 34, 98, 97, 114, 34, 44, 34, 120, 34, 58, 49, 48, 125
         };
         assertBytesReadBinary(bytes, map, 20);
+    }
+
+    @Test
+    public void test_can_encode_list_of_scalar_values_nested_maps_and_lists() throws Exception {
+        RelationLookup relationLookup = new RelationLookup() {
+
+            @Override
+            public int getDisplayRelationOid(RelationName relationName) {
+                return 0;
+            }
+
+            @Override
+            public @Nullable RelationName getRelationName(int displayOid) {
+                return null;
+            }
+        };
+        List<Object> value = List.of(10, "foo", Map.of("x", 1), List.of(4, 2));
+        byte[] encodedJSON = JsonType.INSTANCE.encodeAsUTF8Text(value);
+        Object roundtripValue = JsonType.INSTANCE.decodeUTF8Text(encodedJSON, relationLookup);
+        assertThat(roundtripValue).isEqualTo(value);
+        String string = new String(encodedJSON, StandardCharsets.UTF_8);
+        assertThat(string).isEqualTo("[10,\"foo\",{\"x\":1},[4,2]]");
     }
 }

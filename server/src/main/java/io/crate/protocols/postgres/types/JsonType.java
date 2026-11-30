@@ -23,8 +23,6 @@ package io.crate.protocols.postgres.types;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
 
 import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.common.xcontent.DeprecationHandler;
@@ -89,15 +87,7 @@ class JsonType extends PGType<Object> {
         }
         try {
             XContentBuilder builder = JsonXContent.builder();
-            if (value instanceof List<?> values) {
-                builder.startArray();
-                for (Object o : values) {
-                    builder.value(o);
-                }
-                builder.endArray();
-            } else {
-                builder.map((Map) value);
-            }
+            builder.value(value);
             builder.close();
             return BytesReference.toBytes(BytesReference.bytes(builder));
         } catch (IOException e) {
