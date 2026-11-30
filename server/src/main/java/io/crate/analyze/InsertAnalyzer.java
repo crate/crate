@@ -186,7 +186,9 @@ class InsertAnalyzer {
             targetColumns,
             ignoreDuplicateKeys,
             onDuplicateKeyAssignments,
-            returnValues
+            returnValues,
+            txnCtx,
+            nodeCtx
         );
     }
 
