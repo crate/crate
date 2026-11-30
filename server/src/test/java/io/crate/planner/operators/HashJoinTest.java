@@ -107,6 +107,33 @@ public class HashJoinTest extends CrateDummyClusterServiceUnitTest {
             isSQL("doc.t3.c"), isSQL("doc.t5.i"), isSQL("doc.t5.i"));
     }
 
+    // https://github.com/crate/crate/issues/20716
+    @Test
+    public void test_eq_condition_referencing_only_lhs_relations_is_not_used_as_hash_symbol() {
+        Symbol joinCondition = sqlExpressions.asSymbol("t2.b = t3.c AND t2.b = t1.a");
+        var result = HashJoin.createHashSymbols(
+            List.of(T3.T1, T3.T2),
+            List.of(T3.T3),
+            joinCondition);
+
+        assertThat(result.lhsHashSymbols()).satisfiesExactly(isSQL("doc.t2.b"));
+        assertThat(result.rhsHashSymbols()).satisfiesExactly(isSQL("doc.t3.c"));
+    }
+
+    // https://github.com/crate/crate/issues/20716
+    @Test
+    public void test_eq_conditions_referencing_only_one_side_are_not_used_as_hash_symbols() {
+        Symbol joinCondition = sqlExpressions.asSymbol(
+            "t1.a = t3.c AND t1.i = t2.i AND t3.z = t5.i AND t2.i = t5.i");
+        var result = HashJoin.createHashSymbols(
+            List.of(T3.T1, T3.T2),
+            List.of(T3.T3, T3.T5),
+            joinCondition);
+
+        assertThat(result.lhsHashSymbols()).satisfiesExactly(isSQL("doc.t1.a"), isSQL("doc.t2.i"));
+        assertThat(result.rhsHashSymbols()).satisfiesExactly(isSQL("doc.t3.c"), isSQL("doc.t5.i"));
+    }
+
     @Test
     public void test_hash_symbols_of_character_columns_are_normalized_to_a_common_type() throws Exception {
         SQLExecutor e = SQLExecutor.of(clusterService)

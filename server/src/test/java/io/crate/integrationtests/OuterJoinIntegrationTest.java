@@ -28,6 +28,8 @@ import org.elasticsearch.test.IntegTestCase;
 import org.junit.Before;
 import org.junit.Test;
 
+import io.crate.testing.UseHashJoins;
+
 public class OuterJoinIntegrationTest extends IntegTestCase {
 
     @Before
@@ -164,6 +166,23 @@ public class OuterJoinIntegrationTest extends IntegTestCase {
         assertThat(response).hasRows(
             "2| 2| 2| 1",
             "NULL| NULL| 36| 1");
+    }
+
+    // https://github.com/crate/crate/issues/20716
+    @Test
+    @UseHashJoins(1)
+    public void test_chained_left_join_with_condition_on_preserved_side_only_on_empty_tables() {
+        execute("create table c_t0 (a int, b int)");
+        execute("create table c_t1 (a int, b int)");
+        execute("create table c_t2 (a int, b int)");
+
+        execute("""
+            SELECT c_t0.a
+            FROM c_t0
+            LEFT JOIN c_t1 ON c_t0.a = c_t1.a
+            LEFT JOIN c_t2 ON c_t1.a = c_t2.a AND c_t1.b = c_t0.a
+            """);
+        assertThat(response).hasRowCount(0);
     }
 
     @Test

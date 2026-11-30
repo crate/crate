@@ -2068,4 +2068,26 @@ public class JoinTest extends CrateDummyClusterServiceUnitTest {
             "    └ Collect[doc.t3 | [z] | true]"
         );
     }
+
+    @Test
+    public void test_inner_join_is_not_rewritten_to_hash_join_if_no_eq_condition_refers_to_both_sides() {
+        String stmt = """
+            SELECT t1.x, t2.y, t3.z
+            FROM t1
+            JOIN t2 ON t1.a = t2.b
+            LEFT JOIN t3 ON t1.i = t2.i
+            WHERE t3.z > 1
+            """;
+        LogicalPlan plan = e.logicalPlan(stmt);
+        assertThat(plan).hasOperators(
+            "Eval[x, y, z]",
+            "  └ NestedLoopJoin[INNER | (i = i)]",
+            "    ├ HashJoin[INNER | (a = b)]",
+            "    │  ├ Collect[doc.t1 | [x, i, a] | true]",
+            "    │  └ Collect[doc.t2 | [y, i, b] | true]",
+            "    └ Collect[doc.t3 | [z] | (z > 1)]"
+        );
+        // Must not fail with an IndexOutOfBoundsException when building the execution plan
+        e.plan(stmt);
+    }
 }

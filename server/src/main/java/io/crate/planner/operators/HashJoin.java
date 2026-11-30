@@ -35,10 +35,10 @@ import java.util.SequencedCollection;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
-import io.crate.common.annotations.VisibleForTesting;
 
 import io.crate.analyze.OrderBy;
 import io.crate.analyze.relations.QuerySplitter;
+import io.crate.common.annotations.VisibleForTesting;
 import io.crate.common.collections.Lists;
 import io.crate.data.Row;
 import io.crate.execution.dsl.phases.HashJoinPhase;
@@ -330,19 +330,27 @@ public class HashJoin extends AbstractJoinPlan {
         var lhsHashSymbols = new ArrayList<Symbol>();
         var rhsHashSymbols = new ArrayList<Symbol>();
         for (var condition : QuerySplitter.split(symbol).entrySet()) {
-            for (var entry : JoinConditionSymbolsExtractor.extract(condition.getValue()).entrySet()) {
-                var relationName = entry.getKey();
-                var symbols = entry.getValue();
-                if (symbols != null) {
-                    if (rhsRelationNames.contains(relationName)) {
-                        rhsHashSymbols.addAll(symbols);
-                    } else if (lhsRelationNames.contains(relationName)) {
-                        lhsHashSymbols.addAll(symbols);
+            Set<RelationName> relations = condition.getKey();
+            // Conditions referring to relations of only one side of the join (either lhs or rhs) can't be
+            // used as hash symbols. E.g. for an outer join, conditions on the preserved side can't be
+            // pushed down, so they remain in the join condition. They are still evaluated as part of the
+            // join condition, so they must not be turned into a filter either.
+            if (lhsRelationNames.containsAll(relations) == false && rhsRelationNames.containsAll(relations) == false) {
+                for (var entry : JoinConditionSymbolsExtractor.extract(condition.getValue()).entrySet()) {
+                    var relationName = entry.getKey();
+                    var symbols = entry.getValue();
+                    if (symbols != null) {
+                        if (rhsRelationNames.contains(relationName)) {
+                            rhsHashSymbols.addAll(symbols);
+                        } else if (lhsRelationNames.contains(relationName)) {
+                            lhsHashSymbols.addAll(symbols);
+                        }
                     }
                 }
             }
         }
         assert rhsHashSymbols.size() == lhsHashSymbols.size() : "Number of hash values for left and right hand side of a hash-join must be equal";
+        assert lhsHashSymbols.isEmpty() == false : "A hash-join requires at least one EQ condition referring to both sides of the join";
         castToCommonType(lhsHashSymbols, rhsHashSymbols);
         return new HashSymbols(lhsHashSymbols, rhsHashSymbols);
     }

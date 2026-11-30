@@ -21,9 +21,12 @@
 
 package io.crate.planner.operators;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+
+import org.jspecify.annotations.Nullable;
 
 import io.crate.expression.operator.AndOperator;
 import io.crate.expression.operator.EqOperator;
@@ -60,7 +63,23 @@ public final class EquiJoinDetector {
         if (joinCondition == null) {
             return false;
         }
-        Context context = new Context();
+        Context context = new Context(null, null);
+        joinCondition.accept(VISITOR, context);
+        return context.isHashJoinPossible;
+    }
+
+    /**
+     * Like {@link #isEquiJoin(Symbol)}, but additionally requires that the operands of at least one
+     * EQ condition refer to relations of different sides of the join, so they can be used to build
+     * the hashes of a hash join.
+     */
+    public static boolean containsHashJoinSymbols(Collection<RelationName> lhsRelations,
+                                                  Collection<RelationName> rhsRelations,
+                                                  Symbol joinCondition) {
+        if (joinCondition == null) {
+            return false;
+        }
+        Context context = new Context(lhsRelations, rhsRelations);
         joinCondition.accept(VISITOR, context);
         return context.isHashJoinPossible;
     }
@@ -77,10 +96,28 @@ public final class EquiJoinDetector {
      *
      */
     private static class Context {
-        boolean exit = false;
-        boolean isHashJoinPossible = false;
-        boolean insideEqualOperand = false;
-        Set<RelationName> relations = new HashSet<>();
+        private boolean exit = false;
+        private boolean isHashJoinPossible = false;
+        private boolean insideEqualOperand = false;
+        private final Set<RelationName> relations = new HashSet<>();
+        /**
+         * Relations of each side of the join, or null if the join sides are unknown.
+         */
+        @Nullable
+        private final Collection<RelationName> lhsRelations;
+        @Nullable
+        private final Collection<RelationName> rhsRelations;
+
+        Context(@Nullable Collection<RelationName> lhsRelations, @Nullable Collection<RelationName> rhsRelations) {
+            this.lhsRelations = lhsRelations;
+            this.rhsRelations = rhsRelations;
+        }
+
+        boolean refersToBothSides(Set<RelationName> leftOperandRelations, Set<RelationName> rightOperandRelations) {
+            assert lhsRelations != null && rhsRelations != null : "Join sides must be known";
+            return (lhsRelations.containsAll(leftOperandRelations) && rhsRelations.containsAll(rightOperandRelations))
+                || (rhsRelations.containsAll(leftOperandRelations) && lhsRelations.containsAll(rightOperandRelations));
+        }
     }
 
     private static class Visitor extends SymbolVisitor<Context, Void> {
@@ -135,17 +172,19 @@ public final class EquiJoinDetector {
                         // Top level EQ operator of the JOIN condition.
                         // There can be nested EQ operators but this is top level equal.
                         // Start collecting relations for both sides.
-                        var leftContext = new Context();
+                        var leftContext = new Context(null, null);
                         leftContext.insideEqualOperand = true;
                         left.accept(this, leftContext);
 
-                        var rightContext = new Context();
+                        var rightContext = new Context(null, null);
                         rightContext.insideEqualOperand = true;
                         right.accept(this, rightContext);
 
                         if (leftContext.relations.size() == 1 &&
                             rightContext.relations.size() == 1 &&
-                            !leftContext.relations.equals(rightContext.relations)) {
+                            !leftContext.relations.equals(rightContext.relations) &&
+                            (context.lhsRelations == null && context.rhsRelations == null ||
+                             context.refersToBothSides(leftContext.relations, rightContext.relations))) {
                             context.isHashJoinPossible = true;
                         }
                     }
