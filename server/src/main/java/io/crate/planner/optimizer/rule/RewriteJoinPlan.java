@@ -55,7 +55,8 @@ public class RewriteJoinPlan implements Rule<JoinPlan> {
                              Rule.Context context) {
         if (context.txnCtx().sessionSettings().hashJoinsEnabled() &&
             join.joinType() == JoinType.INNER &&
-            EquiJoinDetector.isEquiJoin(join.joinCondition())) {
+            EquiJoinDetector.containsHashJoinSymbols(
+                join.lhs().relationNames(), join.rhs().relationNames(), join.joinCondition())) {
             return new HashJoin(
                 join.lhs(),
                 join.rhs(),

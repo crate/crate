@@ -23,6 +23,8 @@ package io.crate.planner.operators;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import org.junit.Before;
 import org.junit.Test;
 
@@ -183,5 +185,28 @@ public class EquiJoinDetectorTest extends CrateDummyClusterServiceUnitTest {
         joinCondition = sqlExpressions.asSymbol("t1.x = t2.y AND t1.x = 10 AND t2.y = 20");
         assertThat(EquiJoinDetector.isEquiJoin(joinCondition)).isTrue();
         assertThat(EquiJoinDetector.isTopLevelEquiJoin(joinCondition)).isFalse();
+    }
+
+    @Test
+    public void test_eq_condition_must_refer_to_both_sides_of_the_join() {
+        var lhs = List.of(T3.T1, T3.T2);
+        var rhs = List.of(T3.T3);
+
+        Symbol joinCondition = sqlExpressions.asSymbol("t2.b = t3.c");
+        assertThat(EquiJoinDetector.containsHashJoinSymbols(lhs, rhs, joinCondition)).isTrue();
+
+        joinCondition = sqlExpressions.asSymbol("t3.c = t1.a");
+        assertThat(EquiJoinDetector.containsHashJoinSymbols(lhs, rhs, joinCondition)).isTrue();
+
+        // Both operands refer to relations of the lhs
+        joinCondition = sqlExpressions.asSymbol("t2.b = t1.a");
+        assertThat(EquiJoinDetector.isEquiJoin(joinCondition)).isTrue();
+        assertThat(EquiJoinDetector.containsHashJoinSymbols(lhs, rhs, joinCondition)).isFalse();
+
+        joinCondition = sqlExpressions.asSymbol("t2.b = t1.a AND t3.z > 0");
+        assertThat(EquiJoinDetector.containsHashJoinSymbols(lhs, rhs, joinCondition)).isFalse();
+
+        joinCondition = sqlExpressions.asSymbol("t2.b = t1.a AND t1.a = t3.c");
+        assertThat(EquiJoinDetector.containsHashJoinSymbols(lhs, rhs, joinCondition)).isTrue();
     }
 }

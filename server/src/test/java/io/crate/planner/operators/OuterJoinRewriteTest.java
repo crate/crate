@@ -57,6 +57,56 @@ public class OuterJoinRewriteTest extends CrateDummyClusterServiceUnitTest {
         assertThat(plan).isEqualTo(expectedPlan);
     }
 
+    /**
+     * https://github.com/crate/crate/issues/20716
+     * The only EQ condition of the 2nd join, `c_t1.b = c_t0.a`, refers to relations of the outer only,
+     * so there are no hash symbols to build a hash join and it must remain a nested loop join.
+     */
+    @Test
+    public void test_outer_join_is_not_rewritten_to_hash_join_if_no_eq_condition_refers_to_both_sides() throws Exception {
+        sqlExecutor
+            .addTable("create table c_t0 (a int, b int)")
+            .addTable("create table c_t1 (a int, b int)")
+            .addTable("create table c_t2 (a int, b int)");
+        var plan = sqlExecutor.logicalPlan(
+            """
+            SELECT c_t0.a, c_t1.b, c_t2.a
+            FROM c_t0
+            LEFT JOIN c_t1 ON c_t0.a = c_t1.a
+            LEFT JOIN c_t2 ON c_t1.b = c_t0.a AND c_t2.a > 0
+            """
+        );
+        assertThat(plan).isEqualTo(
+            """
+            Eval[a, b, a]
+              └ NestedLoopJoin[LEFT | (a = b)]
+                ├ HashJoin[LEFT | (a = a)]
+                │  ├ Collect[doc.c_t0 | [a] | true]
+                │  └ Collect[doc.c_t1 | [b, a] | true]
+                └ Collect[doc.c_t2 | [a] | (a > 0)]
+            """
+        );
+
+        plan = sqlExecutor.logicalPlan(
+            """
+            SELECT c_t0.a, c_t1.b, c_t2.a
+            FROM c_t0
+            LEFT JOIN c_t1 ON c_t0.a = c_t1.a
+            RIGHT JOIN c_t2 ON c_t1.b = c_t0.a AND c_t2.a > 0
+            """
+        );
+        assertThat(plan).isEqualTo(
+            """
+            Eval[a, b, a]
+              └ NestedLoopJoin[RIGHT | ((a = b) AND (a > 0))]
+                ├ HashJoin[LEFT | (a = a)]
+                │  ├ Collect[doc.c_t0 | [a] | true]
+                │  └ Collect[doc.c_t1 | [b, a] | true]
+                └ Collect[doc.c_t2 | [a] | true]
+            """
+        );
+    }
+
     @Test
     public void testFilterAndOuterJoinIsNotRewrittenToInnerJoinIfFilterDoesNot() {
         var plan = sqlExecutor.logicalPlan(

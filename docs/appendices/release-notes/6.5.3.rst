@@ -46,6 +46,16 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused ``LEFT`` or ``RIGHT`` outer joins to fail with an
+  ``Index out of bounds`` error, if the join condition contained an equality
+  condition between columns of relations which are both on the same side of the
+  join, e.g.::
+
+      SELECT t1.a
+      FROM t1
+      LEFT JOIN t2 ON t1.a = t2.a
+      LEFT JOIN t3 ON t2.a = t3.a AND t2.b = t1.a
+
 - Fixed an issue where ``COPY FROM`` read the wrong primary key values from the
   file if the primary key column is a nested object and if the JSON file being
   read contained JSON literal strings instead of already decoded JSON.
