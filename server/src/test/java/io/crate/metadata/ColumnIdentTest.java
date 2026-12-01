@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.Test;
 
@@ -191,5 +192,20 @@ public class ColumnIdentTest {
         assertThat(ooox.getRelativePath(o)).containsExactly("oo", "ooo","ooox");
         assertThat(ooox.getRelativePath(oo)).containsExactly("ooo","ooox");
         assertThat(ooox.getRelativePath(ooo)).containsExactly("ooox");
+    }
+
+    @Test
+    public void test_get_by_column_decodes_json_string_literals() throws Exception {
+        Object result = ColumnIdent.get(Map.of("o", "{\"id\": 1}"), ColumnIdent.of("o", "id"));
+        assertThat(result).isEqualTo(1);
+    }
+
+    @Test
+    public void test_get_by_column_raises_error_on_path_not_matching_value() throws Exception {
+        ColumnIdent column = ColumnIdent.of("o", List.of("x", "z"));
+        Map<?, ?> value = Map.of("o", Map.of("x", 10));
+        assertThatThrownBy(() -> ColumnIdent.get(value, column))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot lookup z from o['x']['z'] in {o={x=10}} got 10 instead of map");
     }
 }
