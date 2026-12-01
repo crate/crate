@@ -77,6 +77,9 @@ Data Types
 Scalar and Aggregation Functions
 --------------------------------
 
+- Added a :ref:`parquet_metadata <table-functions-parquet_metadata>` table
+  function.
+
 - Added a :ref:`parquet_schema <table-functions-parquet_schema>` table
   function.
 

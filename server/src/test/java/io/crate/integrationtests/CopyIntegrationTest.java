@@ -27,6 +27,7 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
@@ -1255,5 +1256,25 @@ public class CopyIntegrationTest extends SQLHttpIntegrationTest {
         execute("refresh table t");
         execute("select a, o['a'], o['o']['a'], i, o['i'], o['o']['i'], b>=0, o['b']>=0, o['o']['b']>=0, c from t");
         assertThat(response).hasRows("1| 1| 1| 1| 2| 3| true| true| true| 0");
+    }
+
+    @Test
+    public void test_can_read_subscript_from_jsonstring() throws Exception {
+        var lines = List.of(
+            """
+            {"o": "{\\"id\\": 2}"}
+            """
+        );
+        File file = folder.newFile(UUID.randomUUID().toString());
+        Files.write(file.toPath(), lines, StandardCharsets.UTF_8);
+        String filepath = Paths.get(file.toURI()).toUri().toString();
+
+        execute("create table tbl (o object as (id int primary key))");
+        execute("copy tbl from ? with (shared = true)", new Object[] { filepath });
+        execute("refresh table tbl");
+        execute("select _id, o from tbl");
+        assertThat(response).hasRows(
+            "2| {id=2}"
+        );
     }
 }

@@ -46,6 +46,48 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused ``LEFT`` or ``RIGHT`` outer joins to fail with an
+  ``Index out of bounds`` error, if the join condition contained an equality
+  condition between columns of relations which are both on the same side of the
+  join, e.g.::
+
+      SELECT t1.a
+      FROM t1
+      LEFT JOIN t2 ON t1.a = t2.a
+      LEFT JOIN t3 ON t2.a = t3.a AND t2.b = t1.a
+
+- Fixed an issue where ``COPY FROM`` read the wrong primary key values from the
+  file if the primary key column is a nested object and if the JSON file being
+  read contained JSON literal strings instead of already decoded JSON.
+
+- Fixed an issue where inserting into a table that is partitioned by a
+  sub-column of an ``OBJECT`` column, which has a ``DEFAULT`` expression, would
+  put the row into the partition of the default value instead of the partition
+  of the value explicitly provided within the object, e.g.::
+
+      CREATE TABLE t (o OBJECT AS (k INTEGER DEFAULT 7)) PARTITIONED BY (o['k']);
+      INSERT INTO t (o) VALUES ({k=5});
+
+- Fixed a ``ClassCastException`` that could happen trying to encode values as
+  ``json`` to PostgreSQL clients.
+
+- Added overflow handling for interval literals where any of the units exceeds
+  the integer range.
+
+- Added bound checks when indexing literal values exceeding the ``long`` or
+  ``int`` range to corresponding columns to avoid silent truncation.
+
+- Fixed handling of ``NOT NULL`` constraints in an ``UPDATE`` statement for
+  child columns of objects to return a ``<column> must not be null`` error
+  instead of a more cryptic ``NullPointerException`` if the constraint wasn't
+  satisfied due to a ``<column> = null`` assignment.
+
+- Fixed 0.0 == -0.0 comparison for ``float4`` and ``float8`` types to honor IEEE
+  754 floating-point comparison rules and return ``true`` instead of ``false``.
+
+- Queries with a limit or offset higher than the integer max value now cause a
+  failure instead of silently wrapping.
+
 - `Mansi <https://github.com/mansi2024>`_ fixed an issue in the
   :ref:`PostgreSQL wire protocol <interface-postgresql>`, that caused statements
   with more than ``32,767``parameters to fail with an ``Illegal Capacity``

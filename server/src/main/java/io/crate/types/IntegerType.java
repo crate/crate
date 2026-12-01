@@ -23,6 +23,7 @@ package io.crate.types;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -108,6 +109,14 @@ public class IntegerType extends IntegralType<Integer> implements Streamer<Integ
         return this;
     }
 
+    private static int ofNumber(Number n) {
+        long longVal = n.longValue();
+        if (longVal < Integer.MIN_VALUE || Integer.MAX_VALUE < longVal) {
+            throw new IllegalArgumentException("integer value out of range: " + longVal);
+        }
+        return (int) longVal;
+    }
+
     @Override
     public Integer implicitCast(Object value) throws IllegalArgumentException, ClassCastException {
         if (value == null) {
@@ -126,12 +135,10 @@ public class IntegerType extends IntegralType<Integer> implements Streamer<Integ
                 throw new IllegalArgumentException(getName() + " value out of range: " + value);
             }
             return ((BigDecimal) value).intValue();
+        } else if (value instanceof BigInteger bigint) {
+            return bigint.intValueExact();
         } else if (value instanceof Number number) {
-            long longVal = number.longValue();
-            if (longVal < Integer.MIN_VALUE || Integer.MAX_VALUE < longVal) {
-                throw new IllegalArgumentException("integer value out of range: " + longVal);
-            }
-            return ((Number) value).intValue();
+            return ofNumber(number);
         } else if (value instanceof Regclass regclass) {
             return regclass.oid();
         } else if (value instanceof Regtype regtype) {
@@ -148,7 +155,7 @@ public class IntegerType extends IntegralType<Integer> implements Streamer<Integ
         } else if (value instanceof Integer i) {
             return i;
         } else {
-            return ((Number) value).intValue();
+            return ofNumber((Number) value);
         }
     }
 

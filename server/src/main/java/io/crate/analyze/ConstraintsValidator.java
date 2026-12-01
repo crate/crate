@@ -46,20 +46,26 @@ public final class ConstraintsValidator {
     private static void validateNotNullOnChildren(Object value,
                                                   Reference targetColumn,
                                                   Collection<ColumnIdent> notNullColumns) {
-        if (targetColumn.valueType().id() == ObjectType.ID) {
-            Map<String, Object> valueMap = (Map<String, Object>) value;
-            for (ColumnIdent columnIdent : notNullColumns) {
-                if (columnIdent.isChildOf(targetColumn.column())) {
-                    Map<String, Object> map = valueMap;
-                    for (String path : columnIdent.path()) {
-                        Object nested = Maps.get(map, path);
-                        if (nested == null) {
-                            throw new IllegalArgumentException("\"" + columnIdent + "\" must not be null");
-                        }
-                        if (nested instanceof Map) {
-                            map = (Map<String, Object>) nested;
-                        }
-                    }
+
+        if (targetColumn.valueType().id() != ObjectType.ID) {
+            return;
+        }
+        Map<String, Object> valueMap = (Map<String, Object>) value;
+        for (ColumnIdent columnIdent : notNullColumns) {
+            if (!columnIdent.isChildOf(targetColumn.column())) {
+                continue;
+            }
+            Map<String, Object> map = valueMap;
+            if (map == null) {
+                throw new IllegalArgumentException("\"" + columnIdent + "\" must not be null");
+            }
+            for (String path : columnIdent.path()) {
+                Object nested = Maps.get(map, path);
+                if (nested == null) {
+                    throw new IllegalArgumentException("\"" + columnIdent + "\" must not be null");
+                }
+                if (nested instanceof Map) {
+                    map = (Map<String, Object>) nested;
                 }
             }
         }
