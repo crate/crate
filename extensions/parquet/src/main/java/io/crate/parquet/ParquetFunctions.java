@@ -32,5 +32,6 @@ public class ParquetFunctions implements FunctionsProvider {
     @Override
     public void addFunctions(Settings settings, SessionSettingRegistry sessionSettingRegistry, Builder builder) {
         ParquetSchemaTableFunc.register(builder);
+        ParquetMetadataTableFunc.register(builder);
     }
 }

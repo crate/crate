@@ -433,7 +433,7 @@ Takes an array and returns a set of value and an index into the array.
 ``parquet_schema`` takes a URI to a parquet file as string and returns the
 file's columns.
 
-All URI schemes supported by the ref:`Parquet foreign data wrapper
+All URI schemes supported by the :ref:`Parquet foreign data wrapper
 <administration-fdw-parquet>` are supported.
 
 ::
@@ -451,5 +451,78 @@ All URI schemes supported by the ref:`Parquet foreign data wrapper
 
 
 See `Parquet types`_ for more information regarding the types.
+
+
+.. _table-functions-parquet_metadata:
+
+``parquet_metadata( string )``
+==============================
+
+``parquet_metadata`` takes a URI to a parquet file as string and returns the
+file's row groups and column metadata.
+
+All URI schemes supported by the :ref:`Parquet foreign data wrapper
+<administration-fdw-parquet>` are supported.
+
+
+.. list-table::
+    :header-rows: 1
+
+    * - Column name
+      - Description
+    * - ``row_group_idx``
+      - Index of the row group
+    * - ``row_group_num_rows``
+      - Number of rows in the row group
+    * - ``row_group_bytes``
+      - Total size of the row group in bytes
+    * - ``column_idx``
+      - Index of the column within the row group
+    * - ``path_in_schema``
+      - Path from the root schema to this column
+    * - ``type``
+      - Physical (storage) type of the column
+    * - ``num_values``
+      - Total number of values (including nulls) in this column chunk
+    * - ``compression``
+      - Compression codec used for pages in this column chunk
+    * - ``total_compressed_size``
+      - Total compressed byte size of all pages in this column chunk
+    * - ``total_uncompressed_size``
+      - Total uncompressed byte size of all pages in this column chunk as stored
+        on disk
+    * - ``key_value_metadata``
+      - Application defined key-value metadata for this column or empty if absent.
+    * - ``stats_distinct_count``
+      - Number of distinct values in the column chunk, or null if absent.
+    * - ``stats_null_count``
+      - Number of null values in the column chunk, or null if absent.
+
+::
+
+    cr> select
+    ...   row_group_idx,
+    ...   path_in_schema,
+    ...   type,
+    ...   num_values,
+    ...   compression,
+    ...   total_compressed_size,
+    ...   stats_distinct_count,
+    ...   stats_null_count
+    ... from
+    ...   parquet_metadata('testdata/departments.parquet');
+    +---------------+----------------+------------+------------+-------------+-----------------------+----------------------+------------------+
+    | row_group_idx | path_in_schema | type       | num_values | compression | total_compressed_size | stats_distinct_count | stats_null_count |
+    +---------------+----------------+------------+------------+-------------+-----------------------+----------------------+------------------+
+    |             0 | id             | INT64      |          6 | SNAPPY      |                    59 | NULL                 |                0 |
+    |             0 | name           | BYTE_ARRAY |          6 | SNAPPY      |                   110 | NULL                 |                0 |
+    |             0 | manager_id     | INT64      |          6 | SNAPPY      |                    62 | NULL                 |                0 |
+    |             0 | location       | INT64      |          6 | SNAPPY      |                    61 | NULL                 |                0 |
+    +---------------+----------------+------------+------------+-------------+-----------------------+----------------------+------------------+
+    SELECT 4 rows in set (... sec)
+
+
+See `Parquet types`_ for more information regarding the types.
+
 
 .. _Parquet types: https://parquet.apache.org/docs/file-format/types/

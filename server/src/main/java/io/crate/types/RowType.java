@@ -42,6 +42,19 @@ public final class RowType extends DataType<Row> implements Streamer<Row> {
     private final List<DataType<?>> fieldTypes;
     private final List<String> fieldNames;
 
+    public record Column(String name, DataType<?> type) {
+    }
+
+    public static RowType of(Column ... pairs) {
+        ArrayList<DataType<?>> types = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        for (var pair : pairs) {
+            types.add(pair.type());
+            names.add(pair.name());
+        }
+        return new RowType(types, names);
+    }
+
     /**
      * @param fieldTypes the types of the fields within a Row
      * @param fieldNames the names of the fields. This can be empty in which case defaults will be created (colX ... colN)
