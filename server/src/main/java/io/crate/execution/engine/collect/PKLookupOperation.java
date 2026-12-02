@@ -122,15 +122,15 @@ public final class PKLookupOperation {
                 columns,
                 getResult.fromTranslog()
             );
-            ReaderContext context = new ReaderContext(docIdAndVersion.reader.getContext());
-            StoredRow storedRow = storedRowLookup.getStoredRow(context, docIdAndVersion.docId);
+            ReaderContext context = new ReaderContext(docIdAndVersion.reader().getContext());
+            StoredRow storedRow = storedRowLookup.getStoredRow(context, docIdAndVersion.docId());
             Doc doc = new Doc(
-                docIdAndVersion.docId,
+                docIdAndVersion.docId(),
                 partitionValues,
                 id,
-                docIdAndVersion.version,
-                docIdAndVersion.seqNo,
-                docIdAndVersion.primaryTerm,
+                docIdAndVersion.version(),
+                docIdAndVersion.seqNo(),
+                docIdAndVersion.primaryTerm(),
                 storedRow
             );
             return processDoc.apply(doc);

@@ -1050,7 +1050,7 @@ public class InternalEngineTests extends EngineTestCase {
         Engine.IndexResult indexResult = engine.index(create);
         assertThat(indexResult.getVersion()).isEqualTo(1L);
         try (Engine.GetResult get = engine.get(new Engine.Get(doc.id(), create.uid()), searcherFactory)) {
-            assertThat(get.docIdAndVersion().version).isEqualTo(1);
+            assertThat(get.docIdAndVersion().version()).isEqualTo(1);
         }
 
         Engine.Index update_1 = new Engine.Index(
@@ -1061,7 +1061,7 @@ public class InternalEngineTests extends EngineTestCase {
         assertThat(update_1_result.getVersion()).isEqualTo(2L);
 
         try (Engine.GetResult get = engine.get(new Engine.Get(doc.id(), create.uid()), searcherFactory)) {
-            assertThat(get.docIdAndVersion().version).isEqualTo(2);
+            assertThat(get.docIdAndVersion().version()).isEqualTo(2);
         }
 
         Engine.Index update_2 = new Engine.Index(
@@ -1072,7 +1072,7 @@ public class InternalEngineTests extends EngineTestCase {
         assertThat(update_2_result.getVersion()).isEqualTo(3L);
 
         try (Engine.GetResult get = engine.get(new Engine.Get(doc.id(), create.uid()), searcherFactory)) {
-            assertThat(get.docIdAndVersion().version).isEqualTo(3);
+            assertThat(get.docIdAndVersion().version()).isEqualTo(3);
         }
 
     }
@@ -1924,7 +1924,7 @@ public class InternalEngineTests extends EngineTestCase {
                 for (int op = 0; op < opsPerThread; op++) {
                     try (Engine.GetResult get = engine.get(new Engine.Get(doc.id(), uidTerm), searcherFactory)) {
                         FieldsVisitor visitor = new FieldsVisitor(true);
-                        get.docIdAndVersion().reader.storedFields().document(get.docIdAndVersion().docId, visitor);
+                        get.docIdAndVersion().reader().storedFields().document(get.docIdAndVersion().docId(), visitor);
                         List<String> values = new ArrayList<>(Strings.commaDelimitedListToSet(visitor.source().utf8ToString()));
                         String removed = op % 3 == 0 && values.size() > 0 ? values.remove(0) : null;
                         String added = "v_" + idGenerator.incrementAndGet();
@@ -1933,7 +1933,7 @@ public class InternalEngineTests extends EngineTestCase {
                                                               testParsedDocument("1", testDocument(),
                                                                                  bytesArray(String.join(",", values))),
                                                               UNASSIGNED_SEQ_NO, 2,
-                                                              get.docIdAndVersion().version, VersionType.INTERNAL,
+                                                              get.docIdAndVersion().version(), VersionType.INTERNAL,
                                                               PRIMARY, System.currentTimeMillis(), -1, false, UNASSIGNED_SEQ_NO, 0);
                         Engine.IndexResult indexResult = engine.index(index);
                         if (indexResult.getResultType() == Engine.Result.Type.SUCCESS) {
@@ -1966,7 +1966,7 @@ public class InternalEngineTests extends EngineTestCase {
 
         try (Engine.GetResult get = engine.get(new Engine.Get(doc.id(), uidTerm), searcherFactory)) {
             FieldsVisitor visitor = new FieldsVisitor(true);
-            get.docIdAndVersion().reader.storedFields().document(get.docIdAndVersion().docId, visitor);
+            get.docIdAndVersion().reader().storedFields().document(get.docIdAndVersion().docId(), visitor);
             List<String> values = Arrays.asList(Strings.commaDelimitedListToStringArray(visitor.source().utf8ToString()));
             assertThat(currentValues).isEqualTo(new HashSet<>(values));
         }
@@ -3761,7 +3761,7 @@ public class InternalEngineTests extends EngineTestCase {
                             assertThat(docIdAndSeqNo).as(msg).isNull();
                         } else {
                             assertThat(docIdAndSeqNo).as(msg).isNotNull();
-                            assertThat(docIdAndSeqNo.seqNo).as(msg).isEqualTo(latestOps.get(id).seqNo());
+                            assertThat(docIdAndSeqNo.seqNo()).as(msg).isEqualTo(latestOps.get(id).seqNo());
                         }
                     }
                     String notFoundId = randomValueOtherThanMany(liveOps::containsKey, () -> Long.toString(randomNonNegativeLong()));
@@ -4215,10 +4215,10 @@ public class InternalEngineTests extends EngineTestCase {
                 primaryTerm = 0;
                 seqNo = UNASSIGNED_SEQ_NO;
             } else {
-                seqNo = docIdAndSeqNo.seqNo;
-                NumericDocValues primaryTerms = docIdAndSeqNo.context.reader().getNumericDocValues(SysColumns.Names.PRIMARY_TERM);
-                if (primaryTerms == null || primaryTerms.advanceExact(docIdAndSeqNo.docId) == false) {
-                    throw new AssertionError("document does not have primary term [" + docIdAndSeqNo.docId + "]");
+                seqNo = docIdAndSeqNo.seqNo();
+                NumericDocValues primaryTerms = docIdAndSeqNo.context().reader().getNumericDocValues(SysColumns.Names.PRIMARY_TERM);
+                if (primaryTerms == null || primaryTerms.advanceExact(docIdAndSeqNo.docId()) == false) {
+                    throw new AssertionError("document does not have primary term [" + docIdAndSeqNo.docId() + "]");
                 }
                 primaryTerm = primaryTerms.longValue();
             }
