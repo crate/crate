@@ -29,7 +29,10 @@ import org.junit.Test;
 
 import io.crate.sql.parser.SqlParser;
 import io.crate.sql.tree.Expression;
+import io.crate.sql.tree.QualifiedName;
 import io.crate.sql.tree.IntegerLiteral;
+import io.crate.sql.tree.QualifiedNameReference;
+import io.crate.sql.tree.StringLiteral;
 
 
 public class SubscriptValidatorTest extends ESTestCase {
@@ -43,8 +46,10 @@ public class SubscriptValidatorTest extends ESTestCase {
     public void testVisitSubscriptExpression() {
         SubscriptContext context = analyzeSubscript("a['x']['y']");
         assertThat(context.qualifiedName().getSuffix()).as("a").isEqualTo("a");
-        assertThat(context.parts().get(0)).as("x").isEqualTo("x");
-        assertThat(context.parts().get(1)).as("y").isEqualTo("y");
+        assertThat(context.subscripts()).containsExactly(
+            new StringLiteral("x"),
+            new StringLiteral("y")
+        );
     }
 
     @Test
@@ -72,28 +77,28 @@ public class SubscriptValidatorTest extends ESTestCase {
     public void testSubscriptOnArrayLiteral() {
         SubscriptContext context = analyzeSubscript("[1,2,3][1]");
         assertThat(context.hasExpression()).isTrue();
-        assertThat(context.index().get(0)).isSQL("1");
+        assertThat(context.subscripts().get(0)).isSQL("1");
     }
 
     @Test
     public void testSubscriptOnCast() {
         SubscriptContext context = analyzeSubscript("cast([1.1,2.1] as array(integer))[2]");
         assertThat(context.hasExpression()).isTrue();
-        assertThat(context.index().get(0)).isSQL("2");
+        assertThat(context.subscripts().get(0)).isSQL("2");
     }
 
     @Test
     public void testSubscriptOnTryCast() {
         SubscriptContext context = analyzeSubscript("try_cast([1] as array(double))[1]");
         assertThat(context.hasExpression()).isTrue();
-        assertThat(context.index().get(0)).isSQL("1");
+        assertThat(context.subscripts().get(0)).isSQL("1");
     }
 
     @Test
     public void testVisitSubscriptWithIndexExpression() {
         SubscriptContext context = analyzeSubscript("a[1+2]");
         assertThat(context.qualifiedName().getSuffix()).isEqualTo("a");
-        assertThat(context.index().get(0)).isSQL("1 + 2");
+        assertThat(context.subscripts().get(0)).isSQL("1 + 2");
     }
 
     @SuppressWarnings("ConstantConditions")
@@ -101,19 +106,30 @@ public class SubscriptValidatorTest extends ESTestCase {
     public void testVisitSubscriptWithNestedIndexExpression() {
         SubscriptContext context = analyzeSubscript("a[a[abs(2-3)]]");
         assertThat(context.qualifiedName().getSuffix()).isEqualTo("a");
-        context = analyzeSubscript(context.index().get(0).toString());
+        context = analyzeSubscript(context.subscripts().get(0).toString());
         assertThat(context.qualifiedName().getSuffix()).isEqualTo("a");
-        assertThat(context.index().get(0)).isSQL("abs((2 - 3))");
+        assertThat(context.subscripts().get(0)).isSQL("abs((2 - 3))");
     }
 
     @Test
     public void testNestedArrayAccess() {
         SubscriptContext context = analyzeSubscript("a[1][2][3]");
-        assertThat(context.index()).hasSize(3);
-        assertThat(context.index()).containsExactly(
+        assertThat(context.subscripts()).hasSize(3);
+        assertThat(context.subscripts()).containsExactly(
             new IntegerLiteral(1),
             new IntegerLiteral(2),
             new IntegerLiteral(3)
+        );
+    }
+
+    @Test
+    public void test_subscripts_are_kept_in_order() {
+        SubscriptContext context = analyzeSubscript("o[k]['a'][1]");
+        assertThat(context.qualifiedName().getSuffix()).isEqualTo("o");
+        assertThat(context.subscripts()).containsExactly(
+            new QualifiedNameReference(QualifiedName.of("k")),
+            new StringLiteral("a"),
+            new IntegerLiteral(1)
         );
     }
 }

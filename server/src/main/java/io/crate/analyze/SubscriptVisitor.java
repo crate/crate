@@ -28,12 +28,9 @@ import io.crate.sql.tree.AstVisitor;
 import io.crate.sql.tree.Cast;
 import io.crate.sql.tree.Expression;
 import io.crate.sql.tree.FunctionCall;
-import io.crate.sql.tree.IntegerLiteral;
-import io.crate.sql.tree.LongLiteral;
 import io.crate.sql.tree.ObjectLiteral;
 import io.crate.sql.tree.ParameterExpression;
 import io.crate.sql.tree.QualifiedNameReference;
-import io.crate.sql.tree.StringLiteral;
 import io.crate.sql.tree.SubqueryExpression;
 import io.crate.sql.tree.SubscriptExpression;
 import io.crate.sql.tree.TryCast;
@@ -133,26 +130,8 @@ public final class SubscriptVisitor {
         }
 
         @Override
-        protected Void visitStringLiteral(StringLiteral node, SubscriptContext context) {
-            context.addKey(node.value());
-            return null;
-        }
-
-        @Override
-        protected Void visitLongLiteral(LongLiteral node, SubscriptContext context) {
-            context.addIndex(node);
-            return null;
-        }
-
-        @Override
-        protected Void visitIntegerLiteral(IntegerLiteral node, SubscriptContext context) {
-            context.addIndex(node);
-            return null;
-        }
-
-        @Override
         protected Void visitExpression(Expression node, SubscriptContext context) {
-            context.addIndex(node);
+            context.addSubscript(node);
             return null;
         }
     }

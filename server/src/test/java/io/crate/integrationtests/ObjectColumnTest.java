@@ -449,4 +449,13 @@ public class ObjectColumnTest extends IntegTestCase {
             "{2=2, a=1}"
         );
     }
+
+    @Test
+    public void test_subscript_with_dynamic_key_followed_by_literal_key() {
+        execute("create table t (k text, o object)");
+        execute("insert into t (k, o) values ('n', '{\"n\": {\"a\": 1}, \"a\": {\"n\": 3}, \"x\": {\"n\": {\"a\": 4}}}')");
+        execute("refresh table t");
+        execute("select o[k]['a'], o['n']['a'], o['x'][k]['a'], concat(o, {})[k]['a'] from t");
+        assertThat(response).hasRows("1| 1| 4| 1");
+    }
 }
