@@ -713,10 +713,8 @@ public class ExpressionAnalyzer {
                 Symbol index = node.index().accept(this, context);
                 // If the index is a string, we can try to optimize the subscript function
                 // to avoid the function call and directly access the object key.
-                if (index.valueType() == DataTypes.STRING && subscriptContext.parts().isEmpty() == false) {
-                    // Only the last path must be used (the index string value). The visitor will collect all parts of
-                    // the symbol tree, while with expression, only the path on the expression itself must be considered.
-                    Function optimizedSubscript = optimizedSubscriptFunction(base, List.of(subscriptContext.parts().getLast()), context, null);
+                if (node.index() instanceof StringLiteral key) {
+                    Function optimizedSubscript = optimizedSubscriptFunction(base, List.of(key.value()), context, null);
                     if (optimizedSubscript != null) {
                         return optimizedSubscript;
                     }
@@ -741,12 +739,41 @@ public class ExpressionAnalyzer {
             //   is not possible with the subscript function as it misses all these information.
             // We should come up with a design that addresses those and remove the duct-tape logic below.
 
+            // Object keys are folded into the column path (`parts`), also when following an array index,
+            // as `arr[1]['x']` == `arr['x'][1]`. Folding stops at the first subscript which is not an array index,
+            // e.g. a dynamic object key: `o[k]['a']` != `o['a'][k]`. All other subscripts (`indexes`) are applied
+            // in order.
+            List<Expression> subscripts = subscriptContext.subscripts();
+            List<String> foldedPath = new ArrayList<>(subscripts.size());
+            List<Symbol> remainingSubscripts = new ArrayList<>(subscripts.size());
+            boolean folding = true;
+            // Errors analyzing an index are deferred, so that resolving column error has precedence
+            RuntimeException indexError = null;
+            for (Expression subscript : subscripts) {
+                if (folding && subscript instanceof StringLiteral(String value)) {
+                    foldedPath.add(value);
+                } else {
+                    try {
+                        Symbol index = subscript.accept(this, context);
+                        // While folding, all collected indexes are array indexes
+                        folding = folding &&
+                            isArrayIndex(index, qualifiedName, foldedPath, remainingSubscripts.size(), context);
+                        remainingSubscripts.add(index);
+                    } catch (RuntimeException e) {
+                        indexError = e;
+                        break;
+                    }
+                }
+            }
+
             Symbol ref;
-            List<String> parts = subscriptContext.parts();
             try {
-                ref = fieldProvider.resolveField(qualifiedName, parts, operation, context.errorOnUnknownObjectKey());
+                ref = fieldProvider.resolveField(qualifiedName, foldedPath, operation, context.errorOnUnknownObjectKey());
             } catch (ColumnUnknownException e) {
-                ref = resolveUnindexedSubscriptExpression(node, context, qualifiedName, parts, e);
+                ref = resolveUnindexedSubscriptExpression(node, context, qualifiedName, foldedPath, e);
+            }
+            if (indexError != null) {
+                throw indexError;
             }
 
             if (ref == null) {
@@ -760,13 +787,38 @@ public class ExpressionAnalyzer {
                 );
             }
 
-            // If there are any array subscripts, recursively wrap the resolved expression in an
-            // array subscript function for each nested array dereference.
-            for (Expression idx : subscriptContext.index()) {
-                Symbol index = idx.accept(this, context);
+            // Wrap the resolved expression in a subscript function for each remaining subscript
+            for (Symbol index : remainingSubscripts) {
                 ref = allocateFunction(SubscriptFunction.NAME, List.of(ref, index), context);
             }
             return ref;
+        }
+
+        /// Return `true` if the given index, applied on the column {@code qualifiedName[parts]} after
+        /// {@code numArrayIndexes} array subscripts, is an array subscript.
+        private boolean isArrayIndex(Symbol index,
+                                     QualifiedName qualifiedName,
+                                     List<String> parts,
+                                     int numArrayIndexes,
+                                     ExpressionAnalysisContext context) {
+            DataType<?> indexType = index.valueType();
+            if (DataTypes.isNumeric(indexType)) {
+                return true;
+            }
+            if (indexType.id() == DataTypes.STRING.id()) {
+                return false;
+            }
+            if (operation != Operation.READ) {
+                // Keep folding the keys into the column for DDL/DML, dynamic object keys aren't supported
+                return true;
+            }
+            try {
+                Symbol base = fieldProvider.resolveField(
+                    qualifiedName, List.copyOf(parts), operation, context.errorOnUnknownObjectKey());
+                return ArrayType.dimensions(base.valueType()) > numArrayIndexes;
+            } catch (ColumnUnknownException e) {
+                return false;
+            }
         }
 
         // If a subscript expression doesn't resolve to an indexed field, try instead
