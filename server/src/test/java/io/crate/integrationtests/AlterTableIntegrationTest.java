@@ -137,6 +137,26 @@ public class AlterTableIntegrationTest extends IntegTestCase {
     }
 
     @Test
+    public void test_drop_null_valued_subcolumns_from_stored_object() {
+        execute("create table t (id int primary key, o object as (a int, b int, c int)) "
+            + "with (number_of_replicas = 0)");
+        execute("insert into t (id, o) values (1, {a=null, b=null, c=null})");
+        execute("refresh table t");
+
+        execute("alter table t drop column o['a'], drop column o['b']");
+
+        execute("select o from t");
+        assertThat(response).hasRows("{c=NULL}");
+
+        execute("alter table t add column o['a'] int");
+        execute("insert into t (id, o) values (2, {a=null, b=null})");
+        execute("refresh table t");
+
+        execute("select id, o from t order by id");
+        assertThat(response).hasRows("1| {c=NULL}", "2| {a=NULL, b=NULL}");
+    }
+
+    @Test
     public void test_alter_table_drop_leaf_subcolumn_with_parent_object_array() {
         // Use same names for sub-cols at different level of nesting
         execute("create table t(id integer primary key, " +

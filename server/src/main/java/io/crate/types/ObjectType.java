@@ -110,10 +110,21 @@ public class ObjectType extends DataType<Map<String, Object>> implements Streame
         public Map<String, Object> decode(ColumnIdent column, SourceParser sourceParser, Version tableVersion, byte[] bytes) {
             try (StreamInput in = new ByteBufferStreamInput(ByteBuffer.wrap(bytes))) {
                 in.setVersion(tableVersion);
-                return in.readMap(streamInput -> tableVersion.onOrAfter(Version.V_6_6_0) ?
-                        sourceParser.storageIdentToDisplayIdent(streamInput.readString()) :
-                        streamInput.readString(),
-                    StreamInput::readGenericValue);
+                Map<String, Object> storedValues = in.readMap(
+                    StreamInput::readString,
+                    StreamInput::readGenericValue
+                );
+                if (tableVersion.before(Version.V_6_6_0)) {
+                    return storedValues;
+                }
+                Map<String, Object> values = HashMap.newHashMap(storedValues.size());
+                for (var entry : storedValues.entrySet()) {
+                    String displayName = sourceParser.storageIdentToDisplayIdent(entry.getKey());
+                    if (displayName != null) {
+                        values.put(displayName, entry.getValue());
+                    }
+                }
+                return values;
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
