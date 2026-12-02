@@ -30,11 +30,11 @@ import static io.crate.testing.Asserts.isField;
 import static io.crate.testing.Asserts.isFunction;
 import static io.crate.testing.Asserts.isLiteral;
 import static io.crate.testing.Asserts.isReference;
+import static io.crate.testing.Asserts.isSQL;
 import static io.crate.testing.Asserts.isScopedSymbol;
 import static io.crate.testing.Asserts.toCondition;
 import static io.crate.types.ArrayType.makeArray;
 import static org.assertj.core.api.Assertions.anyOf;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
@@ -1232,7 +1232,7 @@ public class SelectStatementAnalyzerTest extends CrateDummyClusterServiceUnitTes
         assertThat(relation.orderBy()).isNotNull();
         assertThat(relation.orderBy().orderBySymbols())
             .satisfiesExactly(
-                (Consumer<Symbol>) symbol ->
+                (Consumer<Symbol>) _ ->
                     anyOf(
                         toCondition(isAlias("distance_to_london", isFunction(DistanceFunction.NAME))),
                         toCondition(isFunction(DistanceFunction.NAME))));
@@ -1618,6 +1618,54 @@ public class SelectStatementAnalyzerTest extends CrateDummyClusterServiceUnitTes
         assertThat(arguments).hasSize(2);
         assertThat(arguments.getFirst()).isReference().hasName("tags['name']");
         assertThat(arguments.get(1)).isLiteral(1);
+    }
+
+    @Test
+    public void test_object_subscript_with_dynamic_key_followed_by_literal_key_keeps_order() throws Exception {
+        var executor = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (k text, o object as (x object), arr array(object as (a int)))");
+        AnalyzedRelation relation = executor.analyze(
+            "select o[k]['a'], o['x'][k]['a'], arr[1]['a'] from tbl");
+        assertList(relation.outputs()).isSQL(
+            "doc.tbl.o[doc.tbl.k]['a'], " +
+            "doc.tbl.o['x'][doc.tbl.k]['a'], " +
+            "arr[1]['a']");
+    }
+
+    @Test
+    public void test_subscript_with_untyped_index_on_array_folds_following_keys() throws Exception {
+        var executor = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (i object(ignored), arr array(object as (a int)))");
+        AnalyzedRelation relation = executor.analyze("select arr[i['n']]['a'] from tbl");
+        // arr[i['n']]['a'] == arr['a'][i['n']]
+        assertThat(relation.outputs().getFirst()).isFunction(
+            SubscriptFunction.NAME,
+            isReference("arr['a']"),
+            isSQL("doc.tbl.i['n']")
+        );
+    }
+
+    @Test
+    public void test_untyped_subscript_after_array_index_does_not_fold_following_key() throws Exception {
+        var executor = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (i object(ignored), arr array(object as (x object as (a int))))");
+        // arr[1] is an object, so i['n'] is an object key and 'a' must not be folded into `arr['a']`.
+        // Untyped object keys aren't supported by the subscript function
+        assertThatThrownBy(() -> executor.analyze("select arr[1][i['n']]['a'] from tbl"))
+            .isExactlyInstanceOf(UnsupportedFunctionException.class)
+            .hasMessageStartingWith("Invalid arguments in: doc.tbl.arr[1][doc.tbl.i['n']] with (object, undefined).");
+    }
+
+    @Test
+    public void test_subscript_unknown_column_error_takes_precedence_over_unknown_index_error() throws Exception {
+        var executor = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (k text, o object)");
+        assertThatThrownBy(() -> executor.analyze("select missing[missing_idx]['a'] from tbl"))
+            .isExactlyInstanceOf(ColumnUnknownException.class)
+            .hasMessage("Column missing unknown");
+        assertThatThrownBy(() -> executor.analyze("select o[missing_idx]['a'] from tbl"))
+            .isExactlyInstanceOf(ColumnUnknownException.class)
+            .hasMessage("Column missing_idx unknown");
     }
 
     @Test

@@ -139,3 +139,6 @@ Fixes
 
       SELECT a['x'] FROM (SELECT [{x=1}, NULL, {x=3}] AS a) t
 
+- Fixed an issue that caused a subscript on an ``OBJECT`` column with a
+  non-literal key followed by a literal key, e.g. ``o[k]['a']``, to wrongly
+  return the value of ``o['a'][k]``.

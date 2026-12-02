@@ -27,7 +27,6 @@ import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
 import static io.netty.handler.codec.http.HttpResponseStatus.NOT_FOUND;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 
 import java.util.HashMap;
@@ -452,5 +451,14 @@ public class ObjectColumnTest extends IntegTestCase {
         assertThat(response).hasRows(
             "{2=2, a=1}"
         );
+    }
+
+    @Test
+    public void test_subscript_with_dynamic_key_followed_by_literal_key() {
+        execute("create table t (k text, o object)");
+        execute("insert into t (k, o) values ('n', '{\"n\": {\"a\": 1}, \"a\": {\"n\": 3}, \"x\": {\"n\": {\"a\": 4}}}')");
+        execute("refresh table t");
+        execute("select o[k]['a'], o['n']['a'], o['x'][k]['a'], concat(o, {})[k]['a'] from t");
+        assertThat(response).hasRows("1| 1| 4| 1");
     }
 }
