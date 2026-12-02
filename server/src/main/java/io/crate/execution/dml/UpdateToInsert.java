@@ -142,7 +142,7 @@ public final class UpdateToInsert {
 
     private final DocTableInfo table;
     private final Evaluator eval;
-    private final List<Reference> updateColumns;
+    private final List<ColumnIdent> updateColumns;
     private final ArrayList<Reference> columns;
 
 
@@ -214,7 +214,7 @@ public final class UpdateToInsert {
                 Reference reference = table.getDynamic(column, true, errorOnUnknownObjectKey);
                 if (column.isRoot()) {
                     columns.add(reference);
-                    this.updateColumns.add(reference);
+                    this.updateColumns.add(reference.column());
                 } else {
                     ColumnIdent root = column.getRoot();
                     Reference rootReference = table.getReference(root);
@@ -225,11 +225,11 @@ public final class UpdateToInsert {
                             column
                         ));
                     } else {
-                        this.updateColumns.add(reference);
+                        this.updateColumns.add(reference.column());
                     }
                 }
             } else {
-                this.updateColumns.add(existingRef);
+                this.updateColumns.add(existingRef.column());
             }
         }
     }
@@ -241,7 +241,7 @@ public final class UpdateToInsert {
         Iterator<Reference> it = columns.iterator();
         for (int i = 0; it.hasNext(); i++) {
             Reference ref = it.next();
-            int updateIdx = updateColumns.indexOf(ref);
+            int updateIdx = updateColumns.indexOf(ref.column());
             if (updateIdx >= 0) {
                 Symbol symbol = updateAssignments[updateIdx];
                 Object value = symbol.accept(eval, values).value();
@@ -262,12 +262,12 @@ public final class UpdateToInsert {
                         if (!genRef.isDeterministic() ||
                                 // deterministic generated sub-columns must be re-generated if its referenced-reference is updated
                                 genRef.referencedReferences().stream().anyMatch(referencedRef -> {
-                                    if (updateColumns.contains(referencedRef)) {
+                                    if (updateColumns.contains(referencedRef.column())) {
                                         return true;
                                     }
                                     // a referenced-ref can be a child of another object, and it can be updated indirectly by an update to the parent.
                                     for (ColumnIdent parent : referencedRef.column().parents()) {
-                                        if (updateColumns.contains(table.getReference(parent))) {
+                                        if (updateColumns.contains(parent)) {
                                             return true;
                                         }
                                     }
@@ -281,8 +281,7 @@ public final class UpdateToInsert {
             }
         }
         for (int i = 0; i < updateColumns.size(); i++) {
-            Reference updateColumn = updateColumns.get(i);
-            ColumnIdent column = updateColumn.column();
+            ColumnIdent column = updateColumns.get(i);
             if (column.isRoot()) {
                 // Handled in previous loop over the columns
                 continue;
@@ -313,7 +312,7 @@ public final class UpdateToInsert {
         return columns;
     }
 
-    public List<Reference> updateColumns() {
+    public List<ColumnIdent> updateColumns() {
         return updateColumns;
     }
 }
