@@ -35,8 +35,8 @@ public class SubscriptContext {
     private QualifiedName qName;
     private boolean hasExpression;
 
-    private final List<String> parts = new ArrayList<>();
-    private final List<Expression> index = new ArrayList<>();
+    /// All subscripts in source order, e.g. for {@code o[k]['a'][1]} this is {@code [k, 'a', 1]}.
+    private final List<Expression> subscripts = new ArrayList<>();
 
     public QualifiedName qualifiedName() {
         return qName;
@@ -47,20 +47,12 @@ public class SubscriptContext {
         assert this.hasExpression == false;
     }
 
-    public List<String> parts() {
-        return parts;
+    public void addSubscript(Expression subscript) {
+        subscripts.addFirst(subscript);
     }
 
-    public void addKey(String part) {
-        parts.add(0, part);
-    }
-
-    public void addIndex(Expression index) {
-        this.index.add(0, index);
-    }
-
-    public List<Expression> index() {
-        return index;
+    public List<Expression> subscripts() {
+        return subscripts;
     }
 
     public void setHasExpression() {
