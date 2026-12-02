@@ -10,13 +10,13 @@ queue_rules:
     queue_conditions:
       - label=ready-to-merge
       - '#approved-reviews-by>=1'
-      - status-success~=^check-author-signed-cla
-      - status-success=ci/jenkins/pr_tests
-      - status-success~=^Test CrateDB SQL on ubuntu
-      - status-success=docs/readthedocs.org:crate
-      - status-success~=^checkstyle
-      - status-success~=^forbiddenApis
-      - status-success~=^Vale
+      - check-success~=^check-author-signed-cla
+      - check-success=ci/jenkins/pr_tests
+      - check-success~=^Test CrateDB SQL on ubuntu
+      - check-success=docs/readthedocs.org:crate
+      - check-success~=^checkstyle
+      - check-success~=^forbiddenApis
+      - check-success~=^Vale
 
 pull_request_rules:
   - name: default
