@@ -486,16 +486,16 @@ public abstract class Engine implements Closeable {
         }
 
         if (docIdAndVersion != null) {
-            if (get.versionType().isVersionConflictForReads(docIdAndVersion.version, get.version())) {
+            if (get.versionType().isVersionConflictForReads(docIdAndVersion.version(), get.version())) {
                 Releasables.close(searcher);
                 throw new VersionConflictEngineException(
                     shardId,
                     get.id(),
-                    get.versionType().explainConflictForReads(docIdAndVersion.version, get.version())
+                    get.versionType().explainConflictForReads(docIdAndVersion.version(), get.version())
                 );
             }
             if (get.ifSeqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO && (
-                get.ifSeqNo() != docIdAndVersion.seqNo || get.ifPrimaryTerm() != docIdAndVersion.primaryTerm)) {
+                get.ifSeqNo() != docIdAndVersion.seqNo() || get.ifPrimaryTerm() != docIdAndVersion.primaryTerm())) {
 
                 Releasables.close(searcher);
                 throw new VersionConflictEngineException(
@@ -503,8 +503,8 @@ public abstract class Engine implements Closeable {
                     get.id(),
                     get.ifSeqNo(),
                     get.ifPrimaryTerm(),
-                    docIdAndVersion.seqNo,
-                    docIdAndVersion.primaryTerm
+                    docIdAndVersion.seqNo(),
+                    docIdAndVersion.primaryTerm()
                 );
             }
         }
@@ -1366,7 +1366,7 @@ public abstract class Engine implements Closeable {
         public static final GetResult NOT_EXISTS = new GetResult(null, null);
 
         public boolean fromTranslog() {
-            return docIdAndVersion != null && docIdAndVersion.reader instanceof TranslogLeafReader;
+            return docIdAndVersion != null && docIdAndVersion.reader() instanceof TranslogLeafReader;
         }
 
         @Override

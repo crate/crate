@@ -85,35 +85,11 @@ public final class VersionsAndSeqNoResolver {
     }
 
     /** Wraps an {@link LeafReaderContext}, a doc ID <b>relative to the context doc base</b> and a version. */
-    public static class DocIdAndVersion {
-        public final int docId;
-        public final long version;
-        public final long seqNo;
-        public final long primaryTerm;
-        public final LeafReader reader;
-        public final int docBase;
-
-        public DocIdAndVersion(int docId, long version, long seqNo, long primaryTerm, LeafReader reader, int docBase) {
-            this.docId = docId;
-            this.version = version;
-            this.seqNo = seqNo;
-            this.primaryTerm = primaryTerm;
-            this.reader = reader;
-            this.docBase = docBase;
-        }
+    public record DocIdAndVersion(int docId, long version, long seqNo, long primaryTerm, LeafReader reader, int docBase) {
     }
 
     /** Wraps an {@link LeafReaderContext}, a doc ID <b>relative to the context doc base</b> and a seqNo. */
-    public static class DocIdAndSeqNo {
-        public final int docId;
-        public final long seqNo;
-        public final LeafReaderContext context;
-
-        DocIdAndSeqNo(int docId, long seqNo, LeafReaderContext context) {
-            this.docId = docId;
-            this.seqNo = seqNo;
-            this.context = context;
-        }
+    public record DocIdAndSeqNo(int docId, long seqNo, LeafReaderContext context) {
     }
 
 
