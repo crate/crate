@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused ``UPDATE`` statements changing object columns and
+  adding a new subcolumn as part of the update to only affect the first row
+  instead of all matching rows.
+
 - Fixed an issue that caused ``LEFT`` or ``RIGHT`` outer joins to fail with an
   ``Index out of bounds`` error, if the join condition contained an equality
   condition between columns of relations which are both on the same side of the

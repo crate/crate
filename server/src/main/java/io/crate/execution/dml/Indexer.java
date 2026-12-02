@@ -48,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.crate.analyze.SymbolEvaluator;
 import io.crate.common.annotations.VisibleForTesting;
+import io.crate.common.collections.Lists;
 import io.crate.common.collections.Maps;
 import io.crate.data.Input;
 import io.crate.data.Row;
@@ -474,7 +475,7 @@ public class Indexer {
                    @Nullable Symbol[] returnValues,
                    boolean isOnConflictIndexer) {
         // assignedColumns are columns explicitly assigned by users; updateColumns for UPDATE and targetColumns for INSERT
-        List<Reference> assignedColumns;
+        List<ColumnIdent> assignedColumns;
         // insert-on-conflict: an indexer (used to index un-conflicted rows) with a child onConflictIndexer(used to index conflicted rows)
         if (updateColumns != null && updateColumns.length > 0 && !targetColumns.isEmpty() && !isOnConflictIndexer) {
             this.onConflictIndexer = new Indexer(
@@ -490,7 +491,7 @@ public class Indexer {
             );
             this.updateToInsert = null;
             this.columns = targetColumns;
-            assignedColumns = targetColumns;
+            assignedColumns = Lists.map(targetColumns, Reference::column);
         } else if (updateColumns != null && updateColumns.length > 0) { // update
             this.onConflictIndexer = null;
             this.updateToInsert = new UpdateToInsert(
@@ -506,7 +507,7 @@ public class Indexer {
             this.onConflictIndexer = null;
             this.updateToInsert = null;
             this.columns = targetColumns;
-            assignedColumns = targetColumns;
+            assignedColumns = Lists.map(targetColumns, Reference::column);
         }
         this.indexOrder = table.rootColumns();
         this.synthetics = new HashMap<>();
@@ -594,7 +595,7 @@ public class Indexer {
             }
 
             // never generate generated columns if assigned
-            if (assignedColumns.contains(ref)) {
+            if (assignedColumns.contains(ref.column())) {
                 continue;
             }
 
