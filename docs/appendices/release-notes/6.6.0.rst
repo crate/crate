@@ -139,6 +139,9 @@ Administration and Operations
 - Changed :ref:`ALTER USER <ref-alter-user>` to require the ``AL`` privilege
   when setting or resetting their own :ref:`JWT properties <auth_jwt>`.
 
+- Improved handling of dropped null-valued object sub-columns when reading
+  their parent object.
+
 Client interfaces
 -----------------
 
