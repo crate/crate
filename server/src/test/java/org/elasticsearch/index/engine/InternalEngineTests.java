@@ -5807,7 +5807,9 @@ public class InternalEngineTests extends EngineTestCase {
     }
 
     @Test
-    public void test_deletes_are_throttled() throws Exception {
+    public void test_deletes_are_throttled_and_tombstones_are_pruned() throws Exception {
+        // EngineTestCase may randomly disable gc deletes; pruning needs it enabled.
+        engine.config().setEnableGcDeletes(true);
         Engine.Delete delete = spy(new Engine.Delete("1", newUid("1"), 1));
         doAnswer(invocation -> {
             try {
@@ -5820,6 +5822,10 @@ public class InternalEngineTests extends EngineTestCase {
         engine.activateThrottling();
         engine.delete(delete);
         assertThat(engine.throttleLockIsHeldByCurrentThread()).isFalse();
+        // Throttled delete does index refresh.
+        // Refresh prunes tombstones ignoring age (if throttling activated)
+        engine.refresh("test");
+        assertThat(tombstonesInVersionMap(engine)).isEmpty();
         engine.deactivateThrottling();
     }
 
