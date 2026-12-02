@@ -1628,4 +1628,19 @@ public class UpdateIntegrationTest extends IntegTestCase {
         assertSQLError(() -> execute("update tbl set o = null"))
             .hasMessageContaining("\"o['x']\" must not be null");
     }
+
+    @Test
+    public void test_update_dynamic_object_adding_column_updates_all_rows() throws Exception {
+        execute("CREATE TABLE tbl (id INTEGER PRIMARY KEY, o OBJECT(DYNAMIC))");
+        execute("INSERT INTO tbl (id, o) VALUES (1, {x=1}), (2, {x=2}), (3, {x=3})");
+        execute("REFRESH TABLE tbl");
+        execute("UPDATE tbl SET o = {x=10, y=10}");
+        execute("REFRESH TABLE tbl");
+        execute("SELECT id, o FROM tbl ORDER BY id");
+        assertThat(response).hasRows(
+            "1| {x=10, y=10}",
+            "2| {x=10, y=10}",
+            "3| {x=10, y=10}"
+        );
+    }
 }
