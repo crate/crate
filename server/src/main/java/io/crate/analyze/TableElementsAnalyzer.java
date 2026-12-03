@@ -391,6 +391,14 @@ public class TableElementsAnalyzer implements FieldProvider<Reference> {
         Function<Expression, Reference> toRef = x -> {
             Symbol symbol = toSymbol.apply(x);
             if (symbol instanceof Reference ref) {
+                if (ArrayType.unnest(ref.valueType()).id() == ObjectType.ID) {
+                    throw new IllegalArgumentException(String.format(
+                        Locale.ENGLISH,
+                        "Cannot use column %s of type %s in CLUSTERED BY clause",
+                        ref.toColumn().sqlFqn(),
+                        ref.valueType().getName()
+                    ));
+                }
                 return ref;
             }
             throw new IllegalArgumentException("Expression must be a column: " + x);

@@ -26,7 +26,6 @@ import static io.crate.metadata.FulltextAnalyzerResolver.CustomType.ANALYZER;
 import static io.crate.protocols.postgres.PGErrorStatus.INTERNAL_ERROR;
 import static io.crate.testing.Asserts.assertThat;
 import static io.netty.handler.codec.http.HttpResponseStatus.INTERNAL_SERVER_ERROR;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.elasticsearch.cluster.metadata.IndexMetadata.INDEX_ROUTING_EXCLUDE_GROUP_SETTING;
 import static org.elasticsearch.index.engine.EngineConfig.INDEX_CODEC_SETTING;
@@ -1025,6 +1024,28 @@ public class CreateAlterTableStatementAnalyzerTest extends CrateDummyClusterServ
             () -> analyze("create table t(id int primary key) partitioned by (id) clustered by (id)"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
             .hasMessage("Cannot use CLUSTERED BY column `id` in PARTITIONED BY clause");
+    }
+
+    @Test
+    public void test_create_table_with_object_column_in_clustered_by_is_not_allowed() {
+        assertThatThrownBy(
+            () -> analyze("create table t (o object as (a int, b int)) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column o of type object in CLUSTERED BY clause");
+        assertThatThrownBy(
+            () -> analyze("create table t (o object as (oo object as (a int))) clustered by (o['oo'])"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column o['oo'] of type object in CLUSTERED BY clause");
+        assertThatThrownBy(
+            () -> analyze("create table t (o array(object as (a int, b int))) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column o of type object_array in CLUSTERED BY clause");
+    }
+
+    @Test
+    public void test_create_table_with_object_child_column_in_clustered_by_is_allowed() {
+        BoundCreateTable analysis = analyze("create table t (o object as (a int, b int)) clustered by (o['a'])");
+        assertThat(analysis.routingColumn()).isEqualTo(ColumnIdent.of("o", "a"));
     }
 
     @Test

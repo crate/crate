@@ -94,6 +94,12 @@ Example::
     ... ) clustered by (first_column);
     CREATE OK, 1 row affected (... sec)
 
+.. NOTE::
+
+    Columns of type :ref:`OBJECT <type-object>` or ``ARRAY(OBJECT)`` cannot be
+    used as routing column. Use a child column of a primitive type instead,
+    e.g.: ``clustered by (obj['id'])``.
+
 
 If :ref:`primary key constraints <constraints-primary-key>` are defined, the
 routing column definition can be omitted as primary key columns are always used
