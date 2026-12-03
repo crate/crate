@@ -100,6 +100,11 @@ public class IndexingMemoryControllerTests extends IndexShardTestCase {
         }
 
         @Override
+        protected long getIndexBufferRAMBytesUsedForRefresh(IndexShard shard) {
+            return getIndexBufferRAMBytesUsed(shard);
+        }
+
+        @Override
         protected long getShardWritingBytes(IndexShard shard) {
             Long bytes = writingBytes.get(shard);
             if (bytes == null) {

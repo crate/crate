@@ -139,3 +139,6 @@ Fixes
 
       SELECT a['x'] FROM (SELECT [{x=1}, NULL, {x=3}] AS a) t
 
+
+- Fixed an issue that could cause ``DELETE FROM`` statements which match a
+  large number of records to cause a node to crash with an out of memory error.
