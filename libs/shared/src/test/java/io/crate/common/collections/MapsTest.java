@@ -148,4 +148,18 @@ class MapsTest {
         assertThat(Maps.merge(m1, m2, Sets::union)).isEqualTo(Map.of(1, Set.of(0), 2, Set.of(0)));
 
     }
+
+    @Test
+    void test_remove_by_path_with_nested_path() {
+        Map<String, Object> inner = new HashMap<>(Map.of("c", 1, "d", 2));
+        Map<String, Object> middle = new HashMap<>(Map.of("b", inner));
+        Map<String, Object> root = new HashMap<>(Map.of("a", middle, "b", "unrelated"));
+
+        assertThat(Maps.removeByPath(root, List.of("a", "b", "c"))).isEqualTo(1);
+        assertThat(root).isEqualTo(Map.of("a", Map.of("b", Map.of("d", 2)), "b", "unrelated"));
+
+        assertThat(Maps.removeByPath(root, List.of("a", "x", "c"))).isNull();
+        assertThat(Maps.removeByPath(root, List.of("a", "b", "d", "e"))).isNull();
+        assertThat(root).isEqualTo(Map.of("a", Map.of("b", Map.of("d", 2)), "b", "unrelated"));
+    }
 }
