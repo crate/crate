@@ -181,7 +181,7 @@ public final class Maps {
             if (i + 1 == path.size()) {
                 return m.remove(key);
             } else {
-                T val = map.get(key);
+                T val = m.get(key);
                 if (val instanceof Map) {
                     m = (Map<String, T>) val;
                 } else {
