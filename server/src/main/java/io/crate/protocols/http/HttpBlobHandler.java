@@ -51,6 +51,7 @@ import io.crate.blob.v2.BlobsDisabledException;
 import io.crate.exceptions.MissingPrivilegeException;
 import io.crate.exceptions.RelationUnknown;
 import io.crate.exceptions.SchemaUnknownException;
+import io.crate.metadata.blob.BlobSchemaInfo;
 import io.crate.protocols.postgres.ConnectionProperties;
 import io.crate.rest.action.HttpErrorStatus;
 import io.crate.role.Permission;
@@ -108,6 +109,7 @@ public class HttpBlobHandler extends HttpHandler<Object> {
     private RemoteDigestBlob digestBlob;
     private ChannelHandlerContext ctx;
     private String index;
+    private String relationFqn;
     private String digest;
 
     public HttpBlobHandler(BlobService blobService, Sessions sessions, Roles roles) {
@@ -181,7 +183,9 @@ public class HttpBlobHandler extends HttpHandler<Object> {
                 return;
             }
             digestBlob = null;
-            index = BlobIndex.fullIndexName(matcher.group(1));
+            String tableName = BlobIndex.stripPrefix(matcher.group(1));
+            relationFqn = BlobSchemaInfo.NAME + "." + tableName;
+            index = BlobIndex.fullIndexName(tableName);
             digest = matcher.group(2);
             if (LOGGER.isTraceEnabled()) {
                 LOGGER.trace("matches index:{} digest:{}", index, digest);
@@ -210,17 +214,17 @@ public class HttpBlobHandler extends HttpHandler<Object> {
             }
             Role user = session.sessionSettings().sessionUser();
             if (method.equals(HttpMethod.GET)) {
-                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DQL, Securable.TABLE, index);
+                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DQL, Securable.TABLE, relationFqn);
                 get(index, digest);
                 reset();
             } else if (method.equals(HttpMethod.HEAD)) {
-                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DQL, Securable.TABLE, index);
+                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DQL, Securable.TABLE, relationFqn);
                 head(index, digest);
             } else if (method.equals(HttpMethod.PUT)) {
-                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DML, Securable.TABLE, index);
+                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DML, Securable.TABLE, relationFqn);
                 put(content, index, digest);
             } else if (method.equals(HttpMethod.DELETE)) {
-                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DML, Securable.TABLE, index);
+                Privileges.ensureUserHasPrivilege(roles(), user, Permission.DML, Securable.TABLE, relationFqn);
                 delete(index, digest);
             } else {
                 simpleResponse(HttpResponseStatus.METHOD_NOT_ALLOWED);
@@ -246,6 +250,7 @@ public class HttpBlobHandler extends HttpHandler<Object> {
 
     private void reset() {
         index = null;
+        relationFqn = null;
         digest = null;
         method = null;
         is100ContinueExpected = false;

@@ -59,5 +59,31 @@ public class BlobPrivilegesIntegrationTest extends BlobHttpIntegrationTest {
         var response4 = delete(uri, john);
         assertThat(response4.statusCode()).isEqualTo(404);
     }
-}
 
+    @Test
+    public void test_table_level_grant_is_applied() throws Exception {
+        String digest = uploadTinyBlob("test");
+        URI uri = blobUri(digest);
+        Role john = RolesHelper.userOf("john");
+
+        execute("GRANT DQL ON TABLE blob.test TO john");
+        var response = get(uri, john);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(head(uri, john).statusCode()).isEqualTo(200);
+
+        var deleteResponse = delete(uri, john);
+        assertThat(deleteResponse.statusCode()).isEqualTo(401);
+
+        String digest2 = uploadTinyBlob("test_blobs2");
+        var response2 = get(blobUri("test_blobs2", digest2), john);
+        assertThat(response2.statusCode()).isEqualTo(404);
+        assertThat(response2.body()).isEqualTo("Schema 'blob' unknown");
+    }
+
+    private String uploadTinyBlob(String table) throws Exception {
+        String digest = "32d10c7b8cf96570ca04ce37f2a19d84240d3a89";
+        var response = put(blobUri(table, digest), "abcdefghijklmnopqrstuvwxyz");
+        assertThat(response.statusCode()).isEqualTo(201);
+        return digest;
+    }
+}
