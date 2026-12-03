@@ -44,6 +44,37 @@ public class ObjectColumnTest extends IntegTestCase {
 
     private final Setup setup = new Setup(sqlExecutor);
 
+    // https://github.com/crate/crate/issues/20755
+    @Test
+    public void test_filter_on_object_clustered_by_column_ignores_key_order() throws Exception {
+        execute("create table tbl (o object as (a int, b int)) clustered by (o) into 8 shards");
+        for (int i = 0; i < 10; i++) {
+            execute("insert into tbl (o) values (?)", new Object[]{"{\"a\": " + i + ", \"b\": " + (i + 100) + "}"});
+        }
+        execute("refresh table tbl");
+        for (int i = 0; i < 10; i++) {
+            execute("select o['a'] from tbl where o = {b=" + (i + 100) + ", a=" + i + "}");
+            assertThat(response).hasRows(String.valueOf(i));
+            execute("select o['a'] from tbl where o = {a=" + i + ", b=" + (i + 100) + "}");
+            assertThat(response).hasRows(String.valueOf(i));
+        }
+    }
+
+    @Test
+    public void test_filter_on_object_array_clustered_by_column_ignores_key_order() throws Exception {
+        execute("create table tbl (o array(object as (a int, b int))) clustered by (o) into 8 shards");
+        for (int i = 0; i < 10; i++) {
+            execute("insert into tbl (o) values ([{a=" + i + ", b=" + (i + 100) + "}])");
+        }
+        execute("refresh table tbl");
+        for (int i = 0; i < 10; i++) {
+            execute("select o[1]['a'] from tbl where o = [{b=" + (i + 100) + ", a=" + i + "}]");
+            assertThat(response).hasRows(String.valueOf(i));
+            execute("select o[1]['a'] from tbl where o = [{a=" + i + ", b=" + (i + 100) + "}]");
+            assertThat(response).hasRows(String.valueOf(i));
+        }
+    }
+
     @Test
     public void testInsertIntoDynamicObject() throws Exception {
         this.setup.setUpObjectTable();

@@ -143,3 +143,13 @@ Fixes
 - Fixed an issue that caused a subscript on an ``OBJECT`` column with a
   non-literal key followed by a literal key, e.g. ``o[k]['a']``, to wrongly
   return the value of ``o['a'][k]``.
+
+- Fixed an issue that caused queries filtering on an ``OBJECT`` or
+  ``ARRAY(OBJECT)`` ``CLUSTERED BY`` column to miss rows, e.g.::
+
+      CREATE TABLE t (o OBJECT AS (a INTEGER, b INTEGER)) CLUSTERED BY (o);
+      INSERT INTO t (o) VALUES ({a=1, b=2});
+      SELECT * FROM t WHERE o = {b=2, a=1};
+
+  With the fix, all shards are searched instead of only the shard the filter
+  value is routed to, which may result in slower queries.
