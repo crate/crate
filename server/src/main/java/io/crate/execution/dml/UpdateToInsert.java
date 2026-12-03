@@ -253,7 +253,7 @@ public final class UpdateToInsert {
             } else {
                 insertValues[i] = ref.accept(eval, values).value();
                 // object columns' generated sub-columns' values are removed such that they can be re-generated while indexing.
-                if (ref.valueType().id() == ObjectType.ID) {
+                if (ref.valueType().id() == ObjectType.ID && insertValues[i] != null) {
                     for (var child : table.getLeafReferences(ref)) {
                         if (!(child instanceof GeneratedReference genRef)) {
                             continue;

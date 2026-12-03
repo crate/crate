@@ -28,7 +28,6 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 
@@ -46,7 +45,7 @@ import io.crate.testing.UseJdbc;
 
 public class UpdateIntegrationTest extends IntegTestCase {
 
-    private Setup setup = new Setup(sqlExecutor);
+    private final Setup setup = new Setup(sqlExecutor);
 
     @Test
     public void testUpdate() throws Exception {
@@ -1293,6 +1292,7 @@ public class UpdateIntegrationTest extends IntegTestCase {
     public void test_can_assign_object_containing_default_sub_columns_to_null() {
         execute("""
             create table t (
+                id int primary key,
                 a int default -1,
                 b int default round(random() * 10),
                 i int,
@@ -1309,23 +1309,36 @@ public class UpdateIntegrationTest extends IntegTestCase {
                 c int
             )
             """);
-        execute("insert into t values (1, 2, 3, {a=4, b=5, i=6, o={a=7, b=8, i=9}}, 10)");
+        execute("insert into t values (1, 1, 2, 3, {a=4, b=5, i=6, o={a=7, b=8, i=9}}, 10)");
+        execute("insert into t (id, o, c) values (2, null, 20), (3, {a=null, b=null, i=6, o={a=null, b=null, i=9}}, 30)");
         execute("refresh table t");
-        execute("select * from t");
-        assertThat(response).hasRows("1| 2| 3| {a=4, b=5, i=6, o={a=7, b=8, i=9}}| 10");
+        execute("select id, a, b, i, o, c from t where id = 1");
+        assertThat(response).hasRows("1| 1| 2| 3| {a=4, b=5, i=6, o={a=7, b=8, i=9}}| 10");
 
-        execute("update t set o['o']=null");
+        // Updating an unrelated column must keep NULL objects and NULL default sub-columns as NULL
+        execute("update t set c = c + 1 where id = 2");
+        assertThat(response).hasRowCount(1);
+        execute("update t set c = c + 1 where id > 2");
+        assertThat(response).hasRowCount(1);
         execute("refresh table t");
-        execute("select o['o']['a'], o['o']['b'], o['o']['i'] from t");
+        execute("select id, o, c from t where id > 1 order by id");
+        assertThat(response).hasRows(
+            "2| NULL| 21",
+            "3| {a=NULL, b=NULL, i=6, o={a=NULL, b=NULL, i=9}}| 31"
+        );
+
+        execute("update t set o['o']=null where id = 1");
+        execute("refresh table t");
+        execute("select o['o']['a'], o['o']['b'], o['o']['i'] from t where id = 1");
         assertThat(response).hasRows("NULL| NULL| NULL");
-        execute("select a, b, i, o['a'], o['b'], o['i'] from t");
+        execute("select a, b, i, o['a'], o['b'], o['i'] from t where id = 1");
         assertThat(response).hasRows("1| 2| 3| 4| 5| 6"); // unchanged
 
-        execute("update t set o=null");
+        execute("update t set o=null where id = 1");
         execute("refresh table t");
-        execute("select o['a'], o['b'], o['i'], o['o']['a'], o['o']['b'], o['o']['i'] from t");
+        execute("select o['a'], o['b'], o['i'], o['o']['a'], o['o']['b'], o['o']['i'] from t where id = 1");
         assertThat(response).hasRows("NULL| NULL| NULL| NULL| NULL| NULL");
-        execute("select a, b, i from t");
+        execute("select a, b, i from t where id = 1");
         assertThat(response).hasRows("1| 2| 3"); // unchanged
     }
 
@@ -1641,6 +1654,32 @@ public class UpdateIntegrationTest extends IntegTestCase {
             "1| {x=10, y=10}",
             "2| {x=10, y=10}",
             "3| {x=10, y=10}"
+        );
+    }
+
+    @Test
+    public void test_update_row_with_null_object_having_generated_sub_column() {
+        execute("""
+            CREATE TABLE tbl (
+                id INTEGER PRIMARY KEY,
+                v INTEGER,
+                o OBJECT AS (a INTEGER, t TEXT GENERATED ALWAYS AS gen_random_text_uuid())
+            ) WITH (number_of_replicas = 0)
+            """);
+        execute("INSERT INTO tbl (id, v, o) VALUES (1, 1, NULL), (2, 2, NULL), (3, 1, {a=1})");
+        execute("REFRESH TABLE tbl");
+
+        execute("UPDATE tbl SET v = 3 WHERE id = 1");
+        assertThat(response).hasRowCount(1);
+        execute("UPDATE tbl SET v = 4 WHERE v = 2");
+        assertThat(response).hasRowCount(1);
+        execute("REFRESH TABLE tbl");
+
+        execute("SELECT id, v, o IS NULL, o['t'] IS NOT NULL FROM tbl ORDER BY id");
+        assertThat(response).hasRows(
+            "1| 3| true| false",
+            "2| 4| true| false",
+            "3| 1| false| true"
         );
     }
 }
