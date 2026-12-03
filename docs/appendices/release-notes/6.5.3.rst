@@ -153,3 +153,15 @@ Fixes
 
   With the fix, all shards are searched instead of only the shard the filter
   value is routed to, which may result in slower queries.
+
+- Fixed an issue that caused ``UPDATE`` statements to fail with a
+  ``NullPointerException`` on rows where an ``OBJECT`` column with a generated
+  sub-column is ``NULL``, e.g.::
+
+      CREATE TABLE t (
+        id INTEGER PRIMARY KEY,
+        v INTEGER,
+        o OBJECT AS (t TEXT GENERATED ALWAYS AS gen_random_text_uuid())
+      );
+      INSERT INTO t (id, v, o) VALUES (1, 1, NULL);
+      UPDATE t SET v = 2 WHERE id = 1;
