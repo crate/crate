@@ -46,19 +46,22 @@ import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.CoordinatorTxnCtx;
 import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.NodeContext;
+import io.crate.metadata.Reference;
 import io.crate.metadata.TransactionContext;
 import io.crate.metadata.doc.SysColumns;
 import io.crate.planner.operators.SubQueryAndParamBinder;
 import io.crate.planner.operators.SubQueryResults;
 import io.crate.planner.optimizer.symbol.Optimizer;
 import io.crate.session.Session;
+import io.crate.types.ArrayType;
+import io.crate.types.ObjectType;
 
 /**
  * Used to analyze a query for primaryKey/partition "direct access" possibilities.
- *
+ * <p>
  * This is similar to {@link io.crate.analyze.where.WhereClauseAnalyzer} - the difference is that this works also if
  * the query still contains ParameterSymbols.
- *
+ * <p>
  * Once all Analyzers are migrated to be "unbound",
  * the WhereClauseAnalyzer should be removed (or reworked, to just do the final partition selection / tie-breaking)
  */
@@ -94,7 +97,6 @@ public final class WhereClauseOptimizer {
         /**
          * @return Symbols "pointing" to the values of any `partition_col = S` expressions:
          *         The outer list contains 1 entry per "equals pair" (e.g. `pcol = ? or pcol = ?` -> 2 entries
-         *
          *         The inner list contains 1 entry per partitioned by column.
          *         The order matches the order of the partitioned by column definition.
          */
@@ -118,7 +120,7 @@ public final class WhereClauseOptimizer {
                                               Metadata metadata) {
             SubQueryAndParamBinder binder = new SubQueryAndParamBinder(params, subQueryResults);
             Symbol boundQuery = binder.apply(query);
-            HashSet<Symbol> clusteredBy = HashSet.newHashSet(clusteredByValues.size());
+            Set<Symbol> clusteredBy = HashSet.newHashSet(clusteredByValues.size());
             for (Symbol clusteredByValue : clusteredByValues) {
                 clusteredBy.add(binder.apply(clusteredByValue));
             }
@@ -176,7 +178,7 @@ public final class WhereClauseOptimizer {
         var optimizedCastsQuery = Optimizer.optimizeCasts(query, txnCtx, nodeCtx, timeoutToken);
         EqMatches pkMatches = eqExtractor.extractMatches(pkCols, optimizedCastsQuery, txnCtx, timeoutToken);
         Set<Symbol> clusteredBy = Collections.emptySet();
-        if (table.clusteredBy() != null) {
+        if (table.clusteredBy() != null && isObjectOrObjectArray(table, table.clusteredBy()) == false) {
             EqualityExtractor.EqMatches clusteredByMatches = eqExtractor.extractParentMatches(
                 Collections.singletonList(table.clusteredBy()), optimizedCastsQuery, txnCtx, timeoutToken);
             List<List<Symbol>> clusteredBySymbols = clusteredByMatches.matches();
@@ -191,7 +193,7 @@ public final class WhereClauseOptimizer {
         final DocKeys docKeys;
         final boolean shouldUseDocKeys = table.isPartitioned() == false && (
                 SysColumns.ID.COLUMN.equals(table.clusteredBy()) || (
-                    table.primaryKey().size() == 1 && table.clusteredBy().equals(table.primaryKey().getFirst())));
+                    table.primaryKey().size() == 1 && table.primaryKey().getFirst().equals(table.clusteredBy())));
 
         if (pkMatches.matches() == null && shouldUseDocKeys) {
             pkMatches = eqExtractor.extractMatches(List.of(SysColumns.ID.COLUMN), optimizedCastsQuery, txnCtx, timeoutToken);
@@ -222,6 +224,13 @@ public final class WhereClauseOptimizer {
             clusteredBy,
             pkMatches.unknowns().isEmpty()
         );
+    }
+
+    /// The routing value is created via {@code toString()} of the clustered by value. For objects this depends on
+    /// the key order of the map, so equal objects (or arrays of objects) can result in different routing values.
+    private static boolean isObjectOrObjectArray(DocTableInfo table, ColumnIdent column) {
+        Reference ref = table.getReference(column);
+        return ref != null && ArrayType.unnest(ref.valueType()).id() == ObjectType.ID;
     }
 
     private static List<Integer> getPartitionIndices(List<ColumnIdent> pkCols, List<ColumnIdent> partitionCols) {
