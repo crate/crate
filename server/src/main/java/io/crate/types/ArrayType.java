@@ -590,6 +590,11 @@ public class ArrayType<T> extends DataType<List<T>> {
     }
 
     @Override
+    public boolean supportsRouting() {
+        return innerType.supportsRouting();
+    }
+
+    @Override
     public Sort sortSupport() {
         return Sort.NONE;
     }

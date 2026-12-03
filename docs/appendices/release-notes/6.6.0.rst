@@ -44,6 +44,15 @@ Version 6.6.0 - Unreleased
 Breaking Changes
 ================
 
+- Creating a table with a ``CLUSTERED BY`` column of type ``OBJECT``,
+  ``GEO_SHAPE`` or an array of those is no longer allowed, e.g.::
+
+      CREATE TABLE t (o OBJECT AS (a INTEGER, b INTEGER)) CLUSTERED BY (o);
+
+  The routing of such columns depends on the order of the object keys, so equal
+  values could be stored in different shards. Use a child column of a
+  primitive type instead, e.g. ``CLUSTERED BY (o['a'])``. Existing tables are
+  not affected.
 
 Deprecations
 ============

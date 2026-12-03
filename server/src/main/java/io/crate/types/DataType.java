@@ -331,6 +331,14 @@ public abstract class DataType<T> implements Comparable<DataType<?>>, Writeable,
         return Sort.SORT_FIELD;
     }
 
+    public boolean supportsRouting() {
+        return true;
+    }
+
+    public String toRoutingValue(Object value) {
+        return value.toString();
+    }
+
     /**
      * Like {@link #storageSupport()} but throws an exception if the type doesn't support storage
      */

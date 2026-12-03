@@ -174,9 +174,18 @@ public record AnalyzedCreateTable(
         TableProperties.analyze(
             builder, TableParameters.TABLE_CREATE_PARAMETER_INFO, properties.map(toValue));
 
-        Optional<ColumnIdent> optClusteredBy = clusteredBy
-            .flatMap(ClusteredBy::column)
-            .map(Symbol::toColumn);
+        Optional<Symbol> clusteredByColumn = clusteredBy.flatMap(ClusteredBy::column);
+        clusteredByColumn.ifPresent(column -> {
+            if (!column.valueType().supportsRouting()) {
+                throw new IllegalArgumentException(String.format(
+                    Locale.ENGLISH,
+                    "Cannot use column %s of type %s in CLUSTERED BY clause",
+                    column.toColumn().sqlFqn(),
+                    column.valueType().getName()
+                ));
+            }
+        });
+        Optional<ColumnIdent> optClusteredBy = clusteredByColumn.map(Symbol::toColumn);
         optClusteredBy.ifPresent(c -> {
             if (!primaryKeys.isEmpty() && Reference.indexOf(primaryKeys, c) < 0) {
                 throw new IllegalArgumentException(

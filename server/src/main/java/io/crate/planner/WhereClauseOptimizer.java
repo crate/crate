@@ -53,8 +53,6 @@ import io.crate.planner.operators.SubQueryAndParamBinder;
 import io.crate.planner.operators.SubQueryResults;
 import io.crate.planner.optimizer.symbol.Optimizer;
 import io.crate.session.Session;
-import io.crate.types.ArrayType;
-import io.crate.types.ObjectType;
 
 /**
  * Used to analyze a query for primaryKey/partition "direct access" possibilities.
@@ -178,7 +176,7 @@ public final class WhereClauseOptimizer {
         var optimizedCastsQuery = Optimizer.optimizeCasts(query, txnCtx, nodeCtx, timeoutToken);
         EqMatches pkMatches = eqExtractor.extractMatches(pkCols, optimizedCastsQuery, txnCtx, timeoutToken);
         Set<Symbol> clusteredBy = Collections.emptySet();
-        if (table.clusteredBy() != null && isObjectOrObjectArray(table, table.clusteredBy()) == false) {
+        if (table.clusteredBy() != null && supportsRouting(table, table.clusteredBy())) {
             EqualityExtractor.EqMatches clusteredByMatches = eqExtractor.extractParentMatches(
                 Collections.singletonList(table.clusteredBy()), optimizedCastsQuery, txnCtx, timeoutToken);
             List<List<Symbol>> clusteredBySymbols = clusteredByMatches.matches();
@@ -226,11 +224,9 @@ public final class WhereClauseOptimizer {
         );
     }
 
-    /// The routing value is created via {@code toString()} of the clustered by value. For objects this depends on
-    /// the key order of the map, so equal objects (or arrays of objects) can result in different routing values.
-    private static boolean isObjectOrObjectArray(DocTableInfo table, ColumnIdent column) {
+    private static boolean supportsRouting(DocTableInfo table, ColumnIdent column) {
         Reference ref = table.getReference(column);
-        return ref != null && ArrayType.unnest(ref.valueType()).id() == ObjectType.ID;
+        return ref == null || ref.valueType().supportsRouting();
     }
 
     private static List<Integer> getPartitionIndices(List<ColumnIdent> pkCols, List<ColumnIdent> partitionCols) {
