@@ -23,10 +23,10 @@ package io.crate.execution.dml.upsert;
 
 
 import static io.crate.testing.Asserts.assertThat;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -160,9 +160,7 @@ public class UpdateToInsertTest extends CrateDummyClusterServiceUnitTest {
 
     @Test
     public void test_checks_are_ignored() throws Exception {
-        /**
-         * Checks can be ignored because the index operation afterwards will run them.
-         **/
+        // Checks can be ignored because the index operation afterwards will run them.
         SQLExecutor e = SQLExecutor.of(clusterService)
             .addTable("create table tbl (x int check (x > 10))");
         DocTableInfo table = e.resolveTableInfo("tbl");
@@ -444,5 +442,29 @@ public class UpdateToInsertTest extends CrateDummyClusterServiceUnitTest {
         );
         assertThat(item.pkValues()).containsExactly("1", "10");
         assertThat(item.insertValues()).containsExactly(1, 20, 10);
+    }
+
+    @Test
+    public void test_update_with_null_object_having_generated_sub_column() throws Exception {
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (x int, o object as (a int, t text generated always as gen_random_text_uuid()))");
+        DocTableInfo table = e.resolveTableInfo("tbl");
+        UpdateToInsert updateToInsert = new UpdateToInsert(
+            e.nodeCtx,
+            new CoordinatorTxnCtx(e.getSessionSettings()),
+            table,
+            new String[] { "x" },
+            null
+        );
+        Map<String, Object> source = new HashMap<>();
+        source.put("x", 1);
+        source.put("o", null);
+        Doc doc = doc(UUIDs.randomBase64UUID(), List.of(), source);
+        IndexItem item = updateToInsert.convert(
+            doc,
+            new Symbol[] { Literal.of(2) },
+            new Object[] {}
+        );
+        assertThat(item.insertValues()).containsExactly(2, null);
     }
 }
