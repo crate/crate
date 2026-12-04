@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused :ref:`COPY FROM <sql-copy-from>` to ignore globs
+  or to not use the dedicated handler (e.g. for ``s3://``) when the URI scheme
+  was not written in lower case, e.g. ``FILE:///tmp/*.json``.
+
 - Fixed an issue that caused ``UPDATE`` statements changing object columns and
   adding a new subcolumn as part of the update to only affect the first row
   instead of all matching rows.
