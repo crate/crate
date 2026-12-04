@@ -72,3 +72,10 @@ Fixes
 
 - Fixed a race condition that could cause Logical Replication to stop when new
   partitions with new columns were created on a published table.
+
+- Fixed an issue where :ref:`null_or_empty <scalar-null-or-empty-object>`
+  on an object with keys with null values (e.g. ``{a: null}``) returned
+  different results depending on whether ``null_or_empty`` was used in
+  the SELECT clause or in the WHERE clause. The behavior of the function has
+  now changed. Please see :ref:`null_or_empty <scalar-null-or-empty-object>`
+  for more details and examples.

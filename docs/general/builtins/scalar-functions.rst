@@ -3956,19 +3956,31 @@ objects::
 -------------------------
 
 The ``null_or_empty(object)`` function returns a Boolean indicating if an object
-is ``NULL`` or empty (``{}``).
+is ``NULL``, empty (``{}``), or all of its keys have ``NULL``, empty (``{}``),
+, empty array (``[]``) values, or if child objects themselves return are null
+or empty. Please see the example query below.
 
 This can serve as a faster alternative to ``IS NULL`` if matching on empty
-objects is acceptable. It makes better use of indices.
+objects and objects whose keys are all ``NULL``, ``{}``, ``[]``, or contain
+null or empty child objects is acceptable. It makes better use of indices.
 
 ::
 
-    cr> SELECT null_or_empty({}) x, null_or_empty(NULL) y, null_or_empty({x=10}) z;
-    +------+------+-------+
-    | x    | y    | z     |
-    +------+------+-------+
-    | TRUE | TRUE | FALSE |
-    +------+------+-------+
+    cr> SELECT
+    ...  null_or_empty({}) a,
+    ...  null_or_empty(NULL) b,
+    ...  null_or_empty({x=10}) c,
+    ...  null_or_empty({x=null, y=null}) d,
+    ...  null_or_empty({x=1, y=null}) e,
+    ...  null_or_empty({x={y=null}}) f,
+    ...  null_or_empty({x=null}) g,
+    ...  null_or_empty({x=null, y={}, z=[]}) h,
+    ...  {x=null} IS NULL i;
+    +------+------+-------+------+-------+------+------+------+-------+
+    | a    | b    | c     | d    | e     | f    | g    | h    | i     |
+    +------+------+-------+------+-------+------+------+------+-------+
+    | TRUE | TRUE | FALSE | TRUE | FALSE | TRUE | TRUE | TRUE | FALSE |
+    +------+------+-------+------+-------+------+------+------+-------+
     SELECT 1 row in set (... sec)
 
 
