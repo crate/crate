@@ -46,6 +46,9 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused ``= []`` filter on sub-columns of object arrays to
+  return incorrect results.
+
 - Improved the error message returned if trying to filter on a non-boolean
   expression.
 
