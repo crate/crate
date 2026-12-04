@@ -187,6 +187,10 @@ public class LogicalReplicationRepository extends AbstractLifecycleComponent imp
                 // We update all tables with the subscription setting, not only the partitioned ones,
                 // as in getSnapshotIndexMetadata() we don't have access to the whole `Metadata` object.
                 for (var table : remoteClusterState.metadata().relations(RelationMetadata.Table.class)) {
+                    LOGGER.info("[restore getSnapshotGlobalMetadata] table={} pubVersion={} pubColumns={}",
+                        table.name(),
+                        table.tableVersion(),
+                        table.columns().stream().filter(r -> !r.isDropped()).map(r -> r.column().fqn()).toList());
                     metadataBuilder.setTable(
                         table.name(),
                         table.columns(),
