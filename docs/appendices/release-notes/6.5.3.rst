@@ -139,3 +139,6 @@ Fixes
 
       SELECT a['x'] FROM (SELECT [{x=1}, NULL, {x=3}] AS a) t
 
+- Fixed an issue where :ref:`null_or_empty <scalar-null-or-empty-object>` in a
+  WHERE clause treated an object with a key and null value, e.g. ``{a: null}``,
+  as empty.

@@ -23,6 +23,7 @@ package io.crate.expression.scalar;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -45,15 +46,15 @@ public class NullOrEmptyFunctionTest extends ScalarTestCase {
             Version.CURRENT,
             "create table tbl (obj object as (x int))"
         );
-        builder.indexValues("obj", new Object[] { null, Map.of(), Map.of("x", 1) });
+        builder.indexValues("obj", new Object[] { null, Map.of(), Map.of("x", 1), Collections.singletonMap("x", null) });
         try (var queryTester = builder.build()) {
             assertThat(queryTester.toQuery("null_or_empty(obj)").toString())
-                .isEqualTo("+*:* -((FieldExistsQuery [field=obj.x])~1)");
+                .isEqualTo("+(+*:* -((FieldExistsQuery [field=obj.x])~1)) #null_or_empty(obj)");
             List<Object> results = queryTester.runQuery("obj", "null_or_empty(obj)");
             assertThat(results).containsExactlyInAnyOrder(null, Map.of());
 
             results = queryTester.runQuery("obj", "not null_or_empty(obj)");
-            assertThat(results).containsExactlyInAnyOrder(Map.of("x", 1));
+            assertThat(results).containsExactlyInAnyOrder(Map.of("x", 1), Collections.singletonMap("x", null));
         }
     }
 

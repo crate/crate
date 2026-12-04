@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.Map;
 
 import org.apache.lucene.search.BooleanClause.Occur;
+import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.Query;
@@ -34,6 +35,7 @@ import io.crate.data.Input;
 import io.crate.expression.predicate.IsNullPredicate;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.Symbol;
+import io.crate.lucene.LuceneQueryBuilder;
 import io.crate.lucene.LuceneQueryBuilder.Context;
 import io.crate.metadata.FunctionType;
 import io.crate.metadata.Functions;
@@ -117,7 +119,10 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
                 }
                 booleanQuery.add(refExistsQuery, Occur.SHOULD);
             }
-            return Queries.not(booleanQuery.build());
+            return new BooleanQuery.Builder()
+                .add(Queries.not(booleanQuery.build()), BooleanClause.Occur.MUST)
+                .add(LuceneQueryBuilder.genericFunctionFilter(function, context), BooleanClause.Occur.FILTER)
+                .build();
         } else if (valueType instanceof ArrayType<?> && ref.hasDocValues()) {
             return Queries.not(new FieldExistsQuery(ref.storageIdent()));
         }
