@@ -63,6 +63,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.crate.common.annotations.VisibleForTesting;
 import io.crate.concurrent.CountdownFuture;
+import io.crate.exceptions.IncompatibleSchemaForRestoreException;
 import io.crate.exceptions.SQLExceptions;
 import io.crate.execution.support.RetryRunnable;
 import io.crate.metadata.PartitionName;
@@ -286,6 +287,15 @@ public final class MetadataTracker implements Closeable {
                 LOGGER.warn("Retrieving remote metadata failed for subscription '" + subscriptionName + "', will retry", e);
                 return CompletableFuture.completedFuture(null);
             }
+            if (e instanceof IncompatibleSchemaForRestoreException) {
+                // The restore fetches the publisher metadata again,
+                // which can be newer than the metadata we got in RestoreDiff
+                // The next round syncs the table schema first, retrying.
+                LOGGER.warn(
+                    "Restore failed for subscription '" + subscriptionName +
+                        "' due to a schema mismatch, will retry ", e);
+                return CompletableFuture.completedFuture(null);
+            }
             if (e instanceof SubscriptionUnknownException) {
                 stopTracking(subscriptionName);
                 return CompletableFuture.completedFuture(null);
@@ -498,6 +508,16 @@ public final class MetadataTracker implements Closeable {
         }
         if (toRestore.isEmpty()) {
             relationNamesForStateUpdate.clear();
+        }
+        for (RelationName name : toRestore.stream().map(TableOrPartition::table).distinct().toList()) {
+            RelationMetadata.Table subTable = subscriberMetadata.getRelation(name);
+            if (subTable != null) {
+                // Very first poll can give null as table is not created yet.
+                LOGGER.info("MetadataTracker toRestore: table={} subVersion={} subColumns={}",
+                    name,
+                    subTable.tableVersion(),
+                    subTable.columns().stream().map(r -> r.column().fqn()).toList());
+            }
         }
         return new RestoreDiff(toRestore.stream().toList(), relationNamesForStateUpdate);
     }

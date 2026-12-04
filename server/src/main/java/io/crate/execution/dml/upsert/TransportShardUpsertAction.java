@@ -29,6 +29,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.lucene.util.BytesRef;
 import org.elasticsearch.action.support.replication.ReplicationOperation;
 import org.elasticsearch.action.support.replication.TransportReplicationAction;
@@ -93,6 +95,9 @@ public class TransportShardUpsertAction extends TransportShardAction<
         UpsertReplicaRequest,
         ShardUpsertRequest.Item,
         UpsertReplicaRequest.Item> {
+
+    private static final Logger LOGGER = LogManager.getLogger(TransportShardUpsertAction.class);
+
 
     private static final int MAX_RETRY_LIMIT = 100_000; // upper bound to prevent unlimited retries on unexpected states
     private final Schemas schemas;
@@ -568,6 +573,7 @@ public class TransportShardUpsertAction extends TransportShardAction<
                                       int tableOid,
                                       Index index,
                                       List<Reference> newColumns) throws InterruptedException, ExecutionException {
+        LOGGER.info("insert updating schema");
         var addColumnRequest = new AddColumnRequest(
             tableName,
             tableOid,
