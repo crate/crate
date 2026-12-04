@@ -37,6 +37,7 @@ import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -416,10 +417,15 @@ public class FileReadingIterator implements BatchIterator<FileReadingIterator.Li
             return Paths.get(fileUri).toUri();
         } else {
             URI uri = URI.create(fileUri);
-            if (uri.getScheme() == null) {
+            String scheme = uri.getScheme();
+            if (scheme == null) {
                 throw new IllegalArgumentException("relative fileURIs are not allowed");
             }
-            if (uri.getScheme().equals("file") && !uri.getSchemeSpecificPart().startsWith("///")) {
+            String lowerCaseScheme = scheme.toLowerCase(Locale.ROOT);
+            if (scheme.equals(lowerCaseScheme) == false) {
+                uri = URI.create(lowerCaseScheme + fileUri.substring(scheme.length()));
+            }
+            if (lowerCaseScheme.equals(LocalFsFileInputFactory.NAME) && !uri.getSchemeSpecificPart().startsWith("///")) {
                 throw new IllegalArgumentException("Invalid fileURI");
             }
             return uri;

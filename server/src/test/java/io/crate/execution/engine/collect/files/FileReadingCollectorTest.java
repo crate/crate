@@ -137,9 +137,32 @@ public class FileReadingCollectorTest extends ESTestCase {
     }
 
     @Test
+    public void test_to_uri_normalizes_only_the_scheme_to_lower_case() {
+        assertThat(FileReadingIterator.toURI("HTTPS://Example.com/Some/Path.json"))
+            .hasToString("https://Example.com/Some/Path.json");
+        assertThat(FileReadingIterator.toURI("File:///Some/Path.json"))
+            .hasToString("file:///Some/Path.json");
+    }
+
+    @Test
+    public void test_file_uri_without_triple_slash_is_rejected_regardless_of_scheme_case() {
+        for (String scheme : List.of("file", "FILE", "File")) {
+            assertThatThrownBy(() -> collect(scheme + "://host/some/path.json"))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid fileURI");
+        }
+    }
+
+    @Test
     public void testCollectFromUriWithGlob() throws Throwable {
         List<LineCursor> result = collect(fileToURI(tmpFile.getParentFile()) + "file*.json");
         assertThat(result).containsExactly(expectedResult(tmpFile));
+    }
+
+    @Test
+    public void test_collect_from_uri_with_glob_and_upper_case_scheme() throws Throwable {
+        String globUri = fileToURI(tmpFile.getParentFile()).toString().replaceFirst("^file:", "FILE:") + "file*.json";
+        assertThat(collect(globUri)).containsExactly(expectedResult(tmpFile));
     }
 
     @Test
