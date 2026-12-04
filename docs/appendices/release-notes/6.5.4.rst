@@ -147,7 +147,6 @@ Fixes
       SELECT CASE WHEN x IS NOT NULL THEN count(*) OVER (ORDER BY y) ELSE 0 END
       FROM tbl;
 
-
 - Fixed an issue causing generated column, that references a sub-column with
   ``DEFAULT`` clause to mistakenly use default value of the referenced column,
   even if sub-column or its parent object was explicitly set to ``NULL``.
@@ -180,3 +179,17 @@ Fixes
 
   With the fix, all shards are searched instead of only the shard the filter
   value is routed to, which may result in slower queries.
+
+- Fixed an issue where :ref:`null_or_empty <scalar-null-or-empty-object>`
+  on an object with keys with null values (e.g. ``{a: null}``) returned
+  different results depending on whether ``null_or_empty`` was used in
+  the SELECT clause or in the WHERE clause. The behavior of the function has
+  now changed. Please see :ref:`null_or_empty <scalar-null-or-empty-object>`
+  for more details and examples.
+
+- Fixed an issue where :ref:`null_or_empty <scalar-null-or-empty-array>`
+  on an array with all ``NULL`` elements, e.g. ``[NULL]`` returned different
+  results depending on whether ``null_or_empty`` was used in the SELECT clause
+  or in the WHERE clause. The behavior of the function has now changed.
+  Please see :ref:`null_or_empty <scalar-null-or-empty-array>` for more details
+  and examples.
