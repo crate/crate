@@ -27,7 +27,7 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
@@ -1202,7 +1202,7 @@ public class CopyIntegrationTest extends SQLHttpIntegrationTest {
 
     @UseRandomizedSchema(random = false)
     @Test
-    public void test_copy_from_local_file_is_only_allowed_for_superusers() {
+    public void test_copy_from_file_and_jdk_handlers_is_only_allowed_for_superusers() {
         execute("CREATE TABLE quotes (id INT PRIMARY KEY, " +
             "quote STRING INDEX USING FULLTEXT) WITH (number_of_replicas = 0)");
         execute("CREATE USER test_user");
@@ -1222,6 +1222,29 @@ public class CopyIntegrationTest extends SQLHttpIntegrationTest {
             assertThatThrownBy(() -> execute("COPY quotes FROM ?", new Object[]{upperCasePath}, session))
                 .isExactlyInstanceOf(UnauthorizedException.class)
                 .hasMessage("Only a superuser can read from the local file system");
+
+            String jarUri = "jar:" + copyFilePath + "test_copy_from.zip!/test_copy_from.json";
+            assertThatThrownBy(() -> execute("COPY quotes FROM ?", new Object[]{jarUri}, session))
+                .isExactlyInstanceOf(UnauthorizedException.class)
+                .hasMessage("Only a superuser can read from URIs with scheme 'jar'");
+
+            String upperCaseJarUri = "JAR:" + copyFilePath + "test_copy_from.zip!/test_copy_from.json";
+            assertThatThrownBy(() -> execute("COPY quotes FROM ?", new Object[]{upperCaseJarUri}, session))
+                .isExactlyInstanceOf(UnauthorizedException.class)
+                .hasMessage("Only a superuser can read from URIs with scheme 'jar'");
+
+            assertThatThrownBy(() -> execute("COPY quotes FROM ?", new Object[]{"ftp://localhost/data.json"}, session))
+                .isExactlyInstanceOf(UnauthorizedException.class)
+                .hasMessage("Only a superuser can read from URIs with scheme 'ftp'");
+
+            for (String httpUri : List.of(
+                    "http://127.0.0.1:1/data.json",
+                    "https://127.0.0.1:1/data.json",
+                    "HTTP://127.0.0.1:1/data.json",
+                    "HTTPS://127.0.0.1:1/data.json")) {
+                assertThatCode(() -> execute("COPY quotes FROM ? RETURN SUMMARY", new Object[]{httpUri}, session))
+                    .doesNotThrowAnyException();
+            }
         }
     }
 

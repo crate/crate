@@ -327,15 +327,41 @@ For example:
 Using the ``az://`` scheme automatically sets the
 :ref:`shared <sql-copy-from-shared>` to ``true``.
 
+.. _sql-copy-from-http:
+
+``http``, ``https``
+'''''''''''''''''''
+
+You can use the ``http://`` and ``https://`` schemes to import a file from a
+web server.
+
+For example:
+
+.. code-block:: text
+
+    https://example.com/data/quotes.json
+
+The :ref:`copy_from.http.redirects <copy_from.http.redirects>` cluster setting
+controls whether redirects are followed.
+
+.. NOTE::
+
+    These schemes *do not* support wildcard expansion.
+
+
 .. _sql-copy-from-other-schemes:
 
 Other schemes
 '''''''''''''
 
 In addition to the schemes above, CrateDB supports all protocols supported by
-the `URL`_ implementation of its JVM (typically ``http``, ``https``, ``ftp``,
-and ``jar``). Please refer to the documentation of the JVM vendor for an
-accurate list of supported protocols.
+the `URL`_ implementation of its JVM (typically ``ftp`` and ``jar``). Please
+refer to the documentation of the JVM vendor for an accurate list of supported
+protocols.
+
+Since some of these protocols can access the local filesystem of the CrateDB
+nodes (e.g. ``jar:file:///path/to/archive.zip!/data.json``), only the
+``crate`` superuser is allowed to use them.
 
 .. NOTE::
 

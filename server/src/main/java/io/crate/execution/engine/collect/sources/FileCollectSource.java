@@ -51,6 +51,7 @@ import io.crate.execution.engine.collect.files.FileInputFactory;
 import io.crate.execution.engine.collect.files.FileReadingIterator;
 import io.crate.execution.engine.collect.files.LineCollectorExpression;
 import io.crate.execution.engine.collect.files.LineProcessor;
+import io.crate.execution.engine.collect.files.LocalFsFileInputFactory;
 import io.crate.expression.InputFactory;
 import io.crate.expression.reference.ReferenceResolver;
 import io.crate.expression.reference.file.FileLineReferenceResolver;
@@ -100,8 +101,17 @@ public class FileCollectSource implements CollectSource {
         List<URI> fileUris = targetUriToStringList(txnCtx, nodeCtx, fileUriCollectPhase.targetUri()).stream()
             .map(s -> {
                 var uri = FileReadingIterator.toURI(s);
-                if (uri.getScheme().equalsIgnoreCase("file") && user.isSuperUser() == false) {
-                    throw new UnauthorizedException("Only a superuser can read from the local file system");
+                if (user.isSuperUser() == false) {
+                    String scheme = uri.getScheme();
+                    if (scheme.equals(LocalFsFileInputFactory.NAME)) {
+                        throw new UnauthorizedException("Only a superuser can read from the local file system");
+                    }
+                    // Schemes without a registered FileInputFactory fall back to the JDK URL handlers,
+                    // some of which can access the local file system (e.g. `jar:file:///...!/entry`)
+                    if (fileInputFactoryMap.containsKey(scheme) == false) {
+                        throw new UnauthorizedException(
+                            "Only a superuser can read from URIs with scheme '" + scheme + "'");
+                    }
                 }
                 return uri;
             })
