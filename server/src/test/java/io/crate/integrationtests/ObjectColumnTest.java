@@ -100,6 +100,27 @@ public class ObjectColumnTest extends IntegTestCase {
     }
 
     @Test
+    public void test_add_dynamic_child_to_object_with_partitioned_child() {
+        execute("create table t (id int, o object(dynamic) as (k text)) "
+            + "partitioned by (o['k']) with (number_of_replicas = 0)");
+        execute("insert into t (id, o) values (1, {k='x'})");
+        execute("refresh table t");
+
+        execute("update t set o['m'] = 1");
+        assertThat(response.rowCount()).isEqualTo(1);
+
+        execute("insert into t (id, o) values (2, {k='x', n=1})");
+        assertThat(response.rowCount()).isEqualTo(1);
+        execute("refresh table t");
+
+        execute("select id, o['m'], o['n'] from t order by id");
+        assertThat(response).hasRows(
+            "1| 1| NULL",
+            "2| NULL| 1"
+        );
+    }
+
+    @Test
     public void testInsertIntoDynamicObject() throws Exception {
         this.setup.setUpObjectTable();
         Map<String, Object> authorMap = Map.of(
