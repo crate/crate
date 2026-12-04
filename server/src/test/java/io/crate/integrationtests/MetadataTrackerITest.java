@@ -465,6 +465,46 @@ public class MetadataTrackerITest extends LogicalReplicationITestCase {
             .hasMessageContaining("The relation \"doc.t1\" doesn't allow INSERT operations, because it is included in a logical replication subscription.");
     }
 
+    @Test
+    public void test_new_partition_with_new_dynamic_column_is_replicated() throws Exception {
+        executeOnPublisher("CREATE TABLE test (id INT, p INT, o OBJECT(DYNAMIC))" +
+            " PARTITIONED BY (p) WITH(" + defaultTableSettings() + ")");
+        executeOnPublisher("INSERT INTO test (id, p, o) VALUES (1, 1, {\"1\" = 1})");
+        createPublication("pub1", false, List.of("test"));
+        createSubscription("sub1", "pub1");
+
+        assertBusy(() -> assertThat(isTrackerActive()).isTrue());
+
+        // Each insert creates a new partition AND a new sub-column.
+        // Partition creation and the dynamic column addition are separate cluster state updates on the publisher,
+        // so every insert opens a window where the subscriber sees the new partition without the column.
+        for (int i = 2; i <= 10; i++) {
+            executeOnPublisher("INSERT INTO test (id, p, o) VALUES (" + i + ", " + i + ", {\"" + i + "\" = " + i + "})");
+        }
+
+        assertBusy(() -> {
+            var cols = executeOnSubscriber("SELECT column_name FROM information_schema.columns" +
+                " WHERE table_name = 'test'" +
+                " ORDER BY ordinal_position");
+            assertThat(cols).hasRows(
+                    "id",
+                    "p",
+                    "o",
+                    "o['1']",
+                    "o['2']",
+                    "o['3']",
+                    "o['4']",
+                    "o['5']",
+                    "o['6']",
+                    "o['7']",
+                    "o['8']",
+                    "o['9']",
+                    "o['10']");
+            executeOnSubscriber("REFRESH TABLE test");
+            assertThat(executeOnSubscriber("SELECT count(*) FROM test")).hasRows(String.valueOf(10));
+        });
+    }
+
     private boolean isTrackerActive() throws Exception {
         var replicationService = subscriberCluster.getInstance(LogicalReplicationService.class, subscriberCluster.getMasterName());
         Field m = replicationService.getClass().getDeclaredField("metadataTracker");
