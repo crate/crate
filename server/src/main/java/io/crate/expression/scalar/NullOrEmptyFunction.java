@@ -29,6 +29,7 @@ import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.Query;
 import org.elasticsearch.common.lucene.search.Queries;
+import org.jspecify.annotations.Nullable;
 
 import io.crate.data.Input;
 import io.crate.expression.predicate.IsNullPredicate;
@@ -44,6 +45,7 @@ import io.crate.metadata.TransactionContext;
 import io.crate.metadata.functions.BoundSignature;
 import io.crate.metadata.functions.Signature;
 import io.crate.metadata.functions.Signature.Feature;
+import io.crate.sql.tree.ColumnPolicy;
 import io.crate.metadata.functions.TypeVariableConstraint;
 import io.crate.types.ArrayType;
 import io.crate.types.DataType;
@@ -81,14 +83,51 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
     @Override
     @SafeVarargs
     public final Boolean evaluate(TransactionContext txnCtx, NodeContext nodeContext, Input<Object>... args) {
-        Object value = args[0].value();
+        return isNullOrEmpty(args[0].value());
+    }
+
+    private static boolean isNullOrEmpty(Object value) {
         if (value instanceof Map<?, ?> map) {
-            return map.isEmpty();
+            return map.values().stream().allMatch(NullOrEmptyFunction::isNullOrEmpty);
         }
         if (value instanceof Collection<?> collection) {
-            return collection.isEmpty();
+            return collection.stream().allMatch(NullOrEmptyFunction::isNullOrEmpty);
         }
         return value == null;
+    }
+
+    @Nullable
+    private static Query toQuery(Reference ref, Context context) {
+        DataType<?> valueType = ref.valueType();
+        if (valueType instanceof ArrayType<?>) {
+            if (ref.hasDocValues()) {
+                // We don't use the Query from IsNullPredicate.refExistsQuery for the ArrayType
+                // because that doesn't check if an array is empty
+                return new FieldExistsQuery(ref.storageIdent());
+            } else {
+                return null;
+            }
+        }
+
+        if (valueType instanceof ObjectType objectType) {
+            if (objectType.columnPolicy().equals(ColumnPolicy.IGNORED) || objectType.innerTypes().isEmpty()) {
+                return null;
+            }
+            BooleanQuery.Builder booleanQuery = new BooleanQuery.Builder().setMinimumNumberShouldMatch(1);
+            for (String childName : objectType.innerTypes().keySet()) {
+                Reference childRef = context.getRef(ref.column().getChild(childName));
+                if (childRef == null) {
+                    return null;
+                }
+                Query childQuery = toQuery(childRef, context);
+                if (childQuery == null) {
+                    return null;
+                }
+                booleanQuery.add(childQuery, Occur.SHOULD);
+            }
+            return booleanQuery.build();
+        }
+        return IsNullPredicate.refExistsQuery(ref, context);
     }
 
     @Override
@@ -98,29 +137,7 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
         if (!(arg instanceof Reference ref)) {
             return null;
         }
-        DataType<?> valueType = ref.valueType();
-        if (valueType instanceof ObjectType objectType) {
-            if (objectType.innerTypes().isEmpty()) {
-                return null;
-            }
-            BooleanQuery.Builder booleanQuery = new BooleanQuery.Builder()
-                .setMinimumNumberShouldMatch(1);
-            for (var entry : objectType.innerTypes().entrySet()) {
-                String childColumn = entry.getKey();
-                Reference childRef = context.getRef(ref.column().getChild(childColumn));
-                if (childRef == null) {
-                    return null;
-                }
-                Query refExistsQuery = IsNullPredicate.refExistsQuery(childRef, context);
-                if (refExistsQuery == null) {
-                    return null;
-                }
-                booleanQuery.add(refExistsQuery, Occur.SHOULD);
-            }
-            return Queries.not(booleanQuery.build());
-        } else if (valueType instanceof ArrayType<?> && ref.hasDocValues()) {
-            return Queries.not(new FieldExistsQuery(ref.storageIdent()));
-        }
-        return null;
+        Query query = toQuery(ref, context);
+        return query == null ? null : Queries.not(query);
     }
 }
