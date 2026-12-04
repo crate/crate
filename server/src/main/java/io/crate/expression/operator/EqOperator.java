@@ -134,12 +134,9 @@ public final class EqOperator extends Operator<Object> {
             );
             case ArrayType.ID -> termsAndGenericFilter(
                 function,
-                storageIdentifier,
-                dataType,
+                ref,
                 (Collection<?>) value,
-                context,
-                ref.hasDocValues(),
-                ref.indexType());
+                context);
             default -> fromPrimitive(dataType, storageIdentifier, value, ref.hasDocValues(), ref.indexType());
         };
     }
@@ -190,20 +187,14 @@ public final class EqOperator extends Operator<Object> {
     }
 
     private static Query termsAndGenericFilter(Function function,
-                                               String column,
-                                               DataType<?> arrayType,
+                                               Reference ref,
                                                Collection<?> values,
-                                               Context context,
-                                               boolean hasDocValues,
-                                               IndexType indexType) {
+                                               Context context) {
         return termsAndGenericFilter(
             function,
-            column,
-            arrayType,
+            ref,
             values,
             context,
-            hasDocValues,
-            indexType,
             Occur.MUST
         );
     }
@@ -214,27 +205,25 @@ public final class EqOperator extends Operator<Object> {
      *                       whole query. This is used for cases like IS DISTINCT FROM.
      */
     public static Query termsAndGenericFilter(Function function,
-                                              String column,
-                                              DataType<?> arrayType,
+                                              Reference ref,
                                               Collection<?> values,
                                               Context context,
-                                              boolean hasDocValues,
-                                              IndexType indexType,
                                               Occur termQueryOccur) {
+        String column = ref.storageIdent();
+        DataType<?> arrayType = ref.valueType();
         var canUseArrayLengthIndex = context.tableInfo().versionCreated().onOrAfter(Version.V_5_9_0);
         BooleanQuery.Builder filterClauses = new BooleanQuery.Builder();
         Query genericFunctionFilter = genericFunctionFilter(function, context);
         if (values.isEmpty()) {
             if (canUseArrayLengthIndex) {
                 var arrayLengthTermQuery = ArrayIndexer.arrayLengthTermQuery(
-                    context.tableInfo().getReference(column),
+                    ref,
                     0,
                     context.tableInfo()::getReference);
                 return termQueryOccur == Occur.MUST_NOT ? Queries.not(arrayLengthTermQuery) : arrayLengthTermQuery;
             } else {
                 // `arrayRef = []` - termsQuery would be null
-
-                if (hasDocValues == false) {
+                if (ref.hasDocValues() == false) {
                     //  Cannot use NumTermsPerDocQuery if column store is disabled, for example, ARRAY(GEO_SHAPE).
                     return genericFunctionFilter;
                 }
@@ -254,7 +243,7 @@ public final class EqOperator extends Operator<Object> {
             // wrap boolTermsFilter and genericFunction filter in an additional BooleanFilter to control the ordering of the filters
             // termsFilter is applied first
             // afterwards the more expensive genericFunctionFilter
-            Query termsQuery = termsQuery(column, arrayType, flattenUnique(values), hasDocValues, indexType);
+            Query termsQuery = termsQuery(column, arrayType, flattenUnique(values), ref.hasDocValues(), ref.indexType());
             if (termsQuery == null) {
                 return genericFunctionFilter;
             }
@@ -321,7 +310,7 @@ public final class EqOperator extends Operator<Object> {
             Query innerQuery;
             if (DataTypes.isArray(innerType)) {
                 innerQuery = termsAndGenericFilter(
-                    eq, nestedStorageIdentifier, innerType, (Collection<?>) innerValue, context, childRef.hasDocValues(), childRef.indexType(), termQueryOccur);
+                    eq, childRef, (Collection<?>) innerValue, context, termQueryOccur);
             } else {
                 innerQuery = fromPrimitive(innerType, nestedStorageIdentifier, innerValue, childRef.hasDocValues(), childRef.indexType());
                 // instead of adding a MUST_NOT clause for the negation, we negate the innerQuery to also match null values

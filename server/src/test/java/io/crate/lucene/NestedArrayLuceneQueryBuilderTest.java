@@ -87,6 +87,23 @@ public class NestedArrayLuceneQueryBuilderTest extends LuceneQueryBuilderTest {
     }
 
     @Test
+    public void test_empty_object_array_subcolumn_equals_empty_array() throws Exception {
+        QueryTester.Builder builder = new QueryTester.Builder(
+            THREAD_POOL,
+            clusterService,
+            Version.CURRENT,
+            "create table t2 (arr array(object as (x integer)))"
+        );
+        builder.indexValue("arr", List.of());
+        builder.indexValue("arr", List.of(Map.of("x", 1)));
+
+        try (QueryTester tester = builder.build()) {
+            assertThat(tester.toQuery("arr['x'] = []")).hasToString("_array_length_arr:[0 TO 0]");
+            assertThat(tester.runQuery("arr", "arr['x'] = []")).containsExactly(List.of());
+        }
+    }
+
+    @Test
     public void test_array_length_scalar_on_nested_array() {
         var query = convert("array_length(a, 1) = 1");
         assertThat(query.toString()).isEqualTo("_array_length_a:[1 TO 1]");
