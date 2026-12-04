@@ -76,6 +76,9 @@ Fixes
   file if the primary key column is a nested object and if the JSON file being
   read contained JSON literal strings instead of already decoded JSON.
 
+- Fixed a ``NullPointerException`` that occurred when adding a dynamic
+  sub-column to an ``OBJECT`` containing a partition column.
+
 - Fixed an issue where inserting into a table that is partitioned by a
   sub-column of an ``OBJECT`` column, which has a ``DEFAULT`` expression, would
   put the row into the partition of the default value instead of the partition

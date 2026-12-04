@@ -224,9 +224,12 @@ public class ObjectIndexer implements ValueIndexer<Map<String, Object>> {
                     ? null
                     : (ValueIndexer<Object>) newChildRef.valueType().valueIndexer(table, newChildRef, getRef);
 
-                children.put(entry.getKey(), new Child(newChildRef, indexer));
+                child = new Child(newChildRef, indexer);
+                entry.setValue(child);
             }
-            child.indexer.updateTargets(getRef);
+            if (child.indexer != null) {
+                child.indexer.updateTargets(getRef);
+            }
         }
         for (String innerColumn : objectType.innerTypes().keySet()) {
             if (!children.containsKey(innerColumn)) {
