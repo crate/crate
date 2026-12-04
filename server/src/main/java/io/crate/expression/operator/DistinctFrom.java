@@ -131,12 +131,9 @@ public class DistinctFrom extends Operator<Object> {
                 );
             case ArrayType.ID -> EqOperator.termsAndGenericFilter(
                 function,
-                storageIdentifier,
-                dataType,
+                ref,
                 (Collection<?>) value,
                 context,
-                ref.hasDocValues(),
-                ref.indexType(),
                 BooleanClause.Occur.MUST_NOT
             );
             default -> {

@@ -24,6 +24,8 @@ package io.crate.lucene;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.lucene.search.Query;
 import org.assertj.core.api.Assertions;
@@ -139,5 +141,24 @@ public class ArrayLengthQueryBuilderTest extends LuceneQueryBuilderTest {
         query = convert("array_length(o_array['xs'][1], 1) >= 1");
         assertThat(query).isExactlyInstanceOf(GenericFunctionQuery.class);
         assertThat(query).hasToString("(array_length(o_array[1]['xs'], 1) >= 1)");
+    }
+
+    @Test
+    public void test_empty_object_array_subcolumn_equals_empty_array() throws Exception {
+        var nextOid = new AtomicLong();
+        QueryTester.Builder builder = new QueryTester.Builder(
+            THREAD_POOL,
+            clusterService,
+            Version.CURRENT,
+            "create table t2 (arr array(object as (x integer)))",
+            nextOid::incrementAndGet
+        );
+        builder.indexValue("arr", List.of());
+        builder.indexValue("arr", List.of(Map.of("x", 1)));
+
+        try (QueryTester tester = builder.build()) {
+            assertThat(tester.toQuery("arr['x'] = []")).hasToString("_array_length_1:[0 TO 0]");
+            assertThat(tester.runQuery("arr", "arr['x'] = []")).containsExactly(List.of());
+        }
     }
 }
