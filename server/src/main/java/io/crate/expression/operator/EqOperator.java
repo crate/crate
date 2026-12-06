@@ -308,27 +308,23 @@ public final class EqOperator extends Operator<Object> {
             if (context.tableInfo().partitionedBy().contains(childColumn)) {
                 continue;
             }
-            var childRef = context.getRef(childColumn);
-            var nestedStorageIdentifier = childRef != null ? childRef.storageIdent() : childColumn.fqn();
-            Query innerQuery;
-            if (DataTypes.isArray(innerType)) {
-                innerQuery = termsAndGenericFilter(
-                    eq, childRef, (Collection<?>) innerValue, context, termQueryOccur);
-            } else {
-                innerQuery = fromPrimitive(innerType, nestedStorageIdentifier, innerValue, childRef.hasDocValues(), childRef.indexType());
-                // instead of adding a MUST_NOT clause for the negation, we negate the innerQuery to also match null values
-                if (termQueryOccur == Occur.MUST_NOT) {
-                    innerQuery = Queries.not(innerQuery);
-                }
+            boolean added = addObjectChildQuery(
+                boolBuilder,
+                eq,
+                childColumn,
+                innerType,
+                innerValue,
+                context,
+                termQueryOccur
+            );
+            if (added) {
+                preFilters++;
             }
-            if (innerQuery == null) {
-                continue;
-            }
-
-            preFilters++;
-            boolBuilder.add(innerQuery, Occur.MUST);
         }
         if (preFilters > 0 && preFilters == value.size() && preFilters == type.innerTypes().size()) {
+            if (termQueryOccur == Occur.MUST_NOT) {
+                boolBuilder.setMinimumNumberShouldMatch(1);
+            }
             return boolBuilder.build();
         } else {
             Query genericEqFilter = genericFunctionFilter(eq, context);
@@ -339,5 +335,37 @@ public final class EqOperator extends Operator<Object> {
                 return boolBuilder.build();
             }
         }
+    }
+
+    private static boolean addObjectChildQuery(BooleanQuery.Builder boolBuilder,
+                                               Function eq,
+                                               ColumnIdent childColumn,
+                                               DataType<?> childType,
+                                               Object value,
+                                               Context context,
+                                               Occur termQueryOccur) {
+        var childRef = context.getRef(childColumn);
+        var storageIdentifier = childRef != null ? childRef.storageIdent() : childColumn.fqn();
+        Query query;
+        if (DataTypes.isArray(childType)) {
+            query = termsAndGenericFilter(
+                eq,
+                childRef,
+                (Collection<?>) value,
+                context,
+                termQueryOccur
+            );
+        } else {
+            query = fromPrimitive(childType, storageIdentifier, value, childRef.hasDocValues(), childRef.indexType());
+            // instead of adding a MUST_NOT clause for the negation, we negate the query to also match null values
+            if (termQueryOccur == Occur.MUST_NOT) {
+                query = Queries.not(query);
+            }
+        }
+        if (query == null) {
+            return false;
+        }
+        boolBuilder.add(query, termQueryOccur == Occur.MUST_NOT ? Occur.SHOULD : Occur.MUST);
+        return true;
     }
 }
