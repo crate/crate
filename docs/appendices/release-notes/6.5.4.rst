@@ -50,6 +50,9 @@ Fixes
   and the child was updated.
   Note that in 6.6.0 clustering by full objects will be disallowed.
 
+- Fixed an issue that caused ``IS DISTINCT FROM`` filters on object columns to
+  miss rows if only some sub-columns are different.
+
 - Fixed an issue that caused :ref:`ILIKE <sql_dql_like>` to work correctly, by
   ignoring the case of non-ASCII letters, e.g. ``'MÜLLER' ILIKE 'müller'``, only
   in the ``WHERE`` clause on indexed ``TEXT`` columns, but not in the
