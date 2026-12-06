@@ -210,10 +210,30 @@ public class DistinctFromTest extends ScalarTestCase {
         try (QueryTester tester = builder.build()) {
             Query query = tester.toQuery("obj IS DISTINCT FROM {a=1}");
             assertThat(query)
-                .hasToString("+(+*:* -obj.a:[1 TO 1])");
+                .hasToString("((+*:* -obj.a:[1 TO 1]))~1");
 
             assertThat(tester.runQuery("obj", "obj IS DISTINCT FROM {a=1}")).containsExactly(
                 Map.of(), Map.of("a", 2, "b", 2), null
+            );
+        }
+    }
+
+    @Test
+    public void test_is_distinct_on_object_matches_if_one_child_is_different() throws Exception {
+        QueryTester.Builder builder = new QueryTester.Builder(
+            THREAD_POOL,
+            clusterService,
+            Version.CURRENT,
+            "create table tbl (obj object as (a integer, b integer))");
+        builder.indexValue("obj", Map.of("a", 1, "b", 1));
+        builder.indexValue("obj", Map.of("a", 1, "b", 2));
+        try (QueryTester tester = builder.build()) {
+            Query query = tester.toQuery("obj IS DISTINCT FROM {a=1, b=1}");
+            assertThat(query)
+                .hasToString("((+*:* -obj.a:[1 TO 1]) (+*:* -obj.b:[1 TO 1]))~1");
+
+            assertThat(tester.runQuery("obj", "obj IS DISTINCT FROM {a=1, b=1}")).containsExactly(
+                Map.of("a", 1, "b", 2)
             );
         }
     }
@@ -228,14 +248,15 @@ public class DistinctFromTest extends ScalarTestCase {
         builder.indexValue("obj", Map.of());
         builder.indexValue("obj", Map.of("a", 1));
         builder.indexValue("obj", Map.of("a", 2, "b", 2));
+        builder.indexValue("obj", Map.of("a", 2, "b", 3));
         builder.indexValue("obj", null);
         try (QueryTester tester = builder.build()) {
             var query = tester.toQuery("obj IS DISTINCT FROM {a=2, b=2}");
             assertThat(query)
-                .hasToString("+(+*:* -obj.a:[2 TO 2]) #(obj IS DISTINCT FROM {\"a\"=2, \"b\"=2})");
+                .hasToString("(+*:* -obj.a:[2 TO 2]) #(obj IS DISTINCT FROM {\"a\"=2, \"b\"=2})");
 
             assertThat(tester.runQuery("obj", "obj IS DISTINCT FROM {a=2, b=2}")).containsExactly(
-                Map.of(), Map.of("a", 1), null
+                Map.of(), Map.of("a", 1), Map.of("a", 2, "b", 3), null
             );
         }
     }
