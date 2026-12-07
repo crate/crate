@@ -124,7 +124,9 @@ public abstract class StoredRowLookup implements StoredRow {
     public final void register(List<Symbol> symbols) {
         if (symbols != null && Symbols.hasColumn(symbols, SysColumns.DOC) == false) {
             Consumer<Reference> register = ref -> {
-                if (ref.column().isSystemColumn() == false && ref.granularity() == RowGranularity.DOC) {
+                if (ref.column().name().equals(SysColumns.Names.DOC)) {
+                    registerRef(ref);
+                } else if (ref.column().isSystemColumn() == false && ref.granularity() == RowGranularity.DOC) {
                     registerRef(DocReferences.toDocLookup(ref));
                 }
             };

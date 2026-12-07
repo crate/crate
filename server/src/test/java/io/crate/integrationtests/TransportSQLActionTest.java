@@ -2374,4 +2374,15 @@ public class TransportSQLActionTest extends IntegTestCase {
             "42"
         );
     }
+
+    @Test
+    public void test_only_doc_lookup_with_primary_key_lookup() throws Exception {
+        execute("create table tbl (id int primary key, x int)");
+        execute("insert into tbl (id, x) values (1, 1)");
+        execute("refresh table tbl");
+        execute("select _doc['x'] from tbl where id = 1");
+        assertThat(response).hasRows(
+            "1"
+        );
+    }
 }
