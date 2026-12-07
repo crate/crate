@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused ``UPDATE`` statements trying to update an element
+  of an object using another column as subscript key to raise a
+  ``ClassCastException`` instead of a more user-friendly error.
+
 - Fixed an issue where using the ``_doc`` system column in the ``RETURNING``
   clause of ``INSERT`` or ``UPDATE`` statements returned ``NULL`` instead of
   the written row, e.g.::
