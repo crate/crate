@@ -232,6 +232,12 @@ public class LogicalReplicationRepository extends AbstractLifecycleComponent imp
             ClusterState remoteClusterState = response.getState();
             for (var entry : remoteClusterState.metadata().indices().entrySet()) {
                 IndexMetadata indexMetadata = entry.getValue();
+                if (snapshotMetadata.getRelation(indexMetadata.getIndexUUID()) == null) {
+                    // We could create a new partition
+                    // in between getSnapshotGlobalMetadata and getSnapshotIndexMetadata calls.
+                    // Skip unknown (for the second call) partition and let it be processed in the next poll.
+                    continue;
+                }
                 // Add replication specific settings, this setting will trigger a custom engine, see {@link SQLPlugin#getEngineFactory}
                 var builder = Settings.builder().put(indexMetadata.getSettings());
                 builder.put(REPLICATION_SUBSCRIPTION_NAME.getKey(), subscriptionName);
