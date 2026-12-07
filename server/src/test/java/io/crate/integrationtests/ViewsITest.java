@@ -374,4 +374,18 @@ public class ViewsITest extends IntegTestCase {
             execute("SELECT * FROM vw1", session);
         }
     }
+
+    /*
+     * https://github.com/crate/crate/issues/20769
+     */
+    @Test
+    public void test_view_with_subscript_on_parenthesized_expression() {
+        execute("CREATE TABLE tbl (o OBJECT AS (a INTEGER))");
+        execute("INSERT INTO tbl VALUES ('{\"a\": 1}')");
+        execute("REFRESH TABLE tbl");
+        execute("CREATE VIEW v AS SELECT (o || {n={c=1}})['n'] AS n FROM tbl");
+
+        execute("SELECT n FROM v");
+        assertThat(response).hasRows("{c=1}");
+    }
 }

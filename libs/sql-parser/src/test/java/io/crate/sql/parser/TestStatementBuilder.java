@@ -1430,6 +1430,9 @@ public class TestStatementBuilder {
     public void testStatementSubscript() {
         printStatement("select a['x'] from foo where a['x']['y']['z'] = 1");
         printStatement("select a['x'] from foo where a[1 + 2]['y'] = 1");
+        printStatement("select (o || {n={c=1}})['n'] from foo");
+        printStatement("select (a || b)[1] from foo");
+        printStatement("select (a || b)[1:2] from foo");
     }
 
     @Test
