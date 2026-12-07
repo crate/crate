@@ -72,7 +72,8 @@ public final class IndexEnv implements AutoCloseable {
                     DocTableInfo table,
                     ClusterState clusterState,
                     Version indexVersion) throws IOException {
-        Index index = clusterState.metadata().getIndex(table.ident(), List.of(), true, IndexMetadata::getIndex);
+        IndexMetadata indexMetadata = clusterState.metadata().getIndex(table.ident(), List.of(), true, x -> x);
+        Index index = indexMetadata.getIndex();
         assert index != null : "ClusterState must contain the index: " + table.ident().fqn();
 
         Path tempDir = CrateLuceneTestCase.createTempDir();
@@ -88,7 +89,7 @@ public final class IndexEnv implements AutoCloseable {
         IndexModule indexModule = new IndexModule(idxSettings, analysisRegistry, List.of(), Collections.emptyMap());
         nodeEnvironment = new NodeEnvironment(Settings.EMPTY, env);
         luceneReferenceResolver = new LuceneReferenceResolver(
-            List.of(),
+            indexMetadata.partitionValues(),
             table.partitionedByColumns(),
             table.primaryKey(),
             indexVersion,

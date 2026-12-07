@@ -84,10 +84,12 @@ public final class QueryTester implements AutoCloseable {
         private final LuceneQueryBuilder queryBuilder;
         private final Version indexVersion;
 
+        @SafeVarargs
         public Builder(ThreadPool threadPool,
                        ClusterService clusterService,
                        Version indexVersion,
-                       String createTableStmt) throws IOException {
+                       String createTableStmt,
+                       List<String> ... partitionValues) throws IOException {
             this(
                 threadPool,
                 clusterService,
@@ -95,18 +97,28 @@ public final class QueryTester implements AutoCloseable {
                 createTableStmt,
                 // Disable OID generation for columns/references in order to be able to compare the query outcome with
                 // expected ones.
-                () -> OID_UNASSIGNED);
+                () -> OID_UNASSIGNED,
+                partitionValues
+            );
         }
 
+        @SafeVarargs
         public Builder(ThreadPool threadPool,
                        ClusterService clusterService,
                        Version indexVersion,
                        String createTableStmt,
-                       LongSupplier columnOidSupplier) throws IOException {
+                       LongSupplier columnOidSupplier,
+                       List<String> ... partitionValues) throws IOException {
             var sqlExecutor = SQLExecutor
                 .of(clusterService)
                 .setColumnOidSupplier(columnOidSupplier)
-                .addTable(createTableStmt, Settings.builder().put(IndexMetadata.SETTING_INDEX_VERSION_CREATED.getKey(), indexVersion).build());
+                .addTable(
+                    createTableStmt,
+                    Settings.builder()
+                        .put(IndexMetadata.SETTING_INDEX_VERSION_CREATED.getKey(), indexVersion)
+                        .build(),
+                    partitionValues
+                );
             plannerContext = sqlExecutor.getPlannerContext();
 
             var createTable = (CreateTable<?>) SqlParser.createStatement(createTableStmt);
