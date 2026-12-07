@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,7 +54,9 @@ import io.crate.exceptions.VersioningValidationException;
 import io.crate.expression.operator.EqOperator;
 import io.crate.expression.operator.LtOperator;
 import io.crate.expression.predicate.NotPredicate;
+import io.crate.expression.scalar.ArraySetFunction;
 import io.crate.expression.scalar.CurrentDateFunction;
+import io.crate.expression.scalar.arithmetic.ArrayFunction;
 import io.crate.expression.scalar.cast.ImplicitCastFunction;
 import io.crate.expression.symbol.Assignments;
 import io.crate.expression.symbol.DynamicReference;
@@ -618,7 +621,7 @@ public class UpdateAnalyzerTest extends CrateDummyClusterServiceUnitTest {
     public void test_using_array_literal_as_a_left_side_of_an_assignment() {
         assertThatThrownBy(() -> e.analyze("UPDATE users SET [1][1] = 1"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression [1][1] as a left side of an assignment");
+            .hasMessage("Can't use `1` as left side of an assignment. Must use column or column[integer-index]");
     }
 
     @Test
@@ -641,23 +644,23 @@ public class UpdateAnalyzerTest extends CrateDummyClusterServiceUnitTest {
 
         assertThatThrownBy(() -> e.analyze("update t set a['b'][1][1] = 10;"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression \"a\"['b'][1][1] as a left side of an assignment");
+            .hasMessage("Can't use `a[1]['b'][1]` as left side of an assignment. Must use column or column[integer-index]");
         assertThatThrownBy(() -> e.analyze("update t set a[1][1]['b'] = 10;"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression \"a\"[1][1]['b'] as a left side of an assignment");
+            .hasMessage("Can't use `a[1]['b'][1]` as left side of an assignment. Must use column or column[integer-index]");
         assertThatThrownBy(() -> e.analyze("update t set a[1]['b'][1] = 10;"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression \"a\"[1]['b'][1] as a left side of an assignment");
+            .hasMessage("Can't use `a[1]['b'][1]` as left side of an assignment. Must use column or column[integer-index]");
 
         assertThatThrownBy(() -> e.analyze("update t set a['b'][1]::array(integer)[1] = 10;"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression CAST(\"a\"['b'][1] AS ARRAY(integer))[1] as a left side of an assignment");
+            .hasMessage("Can't use `a[1]['b'][1]` as left side of an assignment. Must use column or column[integer-index]");
         assertThatThrownBy(() -> e.analyze("update t set a[1]['b']::array(integer)[1] = 10;"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression CAST(\"a\"[1]['b'] AS ARRAY(integer))[1] as a left side of an assignment");
+            .hasMessage("Can't use `a[1]['b'][1]` as left side of an assignment. Must use column or column[integer-index]");
         assertThatThrownBy(() -> e.analyze("update t set a[1]::object['b'][1] = 10;"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
-            .hasMessage("cannot use expression CAST(\"a\"[1] AS object)['b'][1] as a left side of an assignment");
+            .hasMessage("Can't use `a[1]['b'][1]` as left side of an assignment. Must use column or column[integer-index]");
 
         assertThatThrownBy(() -> e.analyze("update t set a[1]['b'] = [10];"))
             .isExactlyInstanceOf(IllegalArgumentException.class)
@@ -742,5 +745,39 @@ public class UpdateAnalyzerTest extends CrateDummyClusterServiceUnitTest {
                         y -> assertThat(y).isFunction(CurrentDateFunction.NAME)
                     ).hasDataType(DataTypes.TIMESTAMPZ)
             );
+    }
+
+    @Test
+    public void test_subscript_update_with_invalid_target_expression() throws Exception {
+        e.addTable("create table t (intkey integer, strkey text, o object, arr int[])");
+        assertThatThrownBy(() -> e.analyze("update t set o[strkey] = 10"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Can't use `o[strkey]` as left side of an assignment. Must use column or column[integer-index]");
+        assertThatThrownBy(() -> e.analyze("update t set o[intkey] = 10"))
+            .isExactlyInstanceOf(UnsupportedFunctionException.class);
+
+        AnalyzedUpdateStatement update = e.analyze("update t set arr[strkey] = 10");
+        LinkedHashMap<Reference, Symbol> assignmentByTargetCol = update.assignmentByTargetCol();
+        assertThat(assignmentByTargetCol).hasToString("{arr=array_set(arr, [strkey], [10])}");
+        assertThat(assignmentByTargetCol.values().iterator().next()).isFunction(
+            ArraySetFunction.NAME,
+            x -> assertThat(x).isReference().hasName("arr"),
+            x -> assertThat(x).isFunction(
+                ArrayFunction.NAME,
+                y -> assertThat(y).isFunction(ImplicitCastFunction.NAME).hasDataType(DataTypes.INTEGER)
+            ),
+            x -> assertThat(x).isFunction(
+                ArrayFunction.NAME,
+                y -> assertThat(y).isLiteral(10)
+            )
+        );
+
+        update = e.analyze("update t set o['x'] = 10");
+        LinkedHashMap<Reference, Symbol> assignmentByTargetCol2 = update.assignmentByTargetCol();
+        assertThat(assignmentByTargetCol2).hasToString("{o['x']=10}");
+
+        update = e.analyze("update t set arr[intkey] = 10");
+        LinkedHashMap<Reference, Symbol> assignmentByTargetCol3 = update.assignmentByTargetCol();
+        assertThat(assignmentByTargetCol3).hasToString("{arr=array_set(arr, [intkey], [10])}");
     }
 }

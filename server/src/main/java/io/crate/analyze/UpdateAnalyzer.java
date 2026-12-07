@@ -62,7 +62,6 @@ import io.crate.sql.tree.Assignment;
 import io.crate.sql.tree.Expression;
 import io.crate.sql.tree.Update;
 import io.crate.types.ArrayType;
-import io.crate.types.IntegerType;
 import io.crate.types.ObjectType;
 
 /**
@@ -195,17 +194,16 @@ public final class UpdateAnalyzer {
                 Symbol baseCol = args.get(0);
                 Symbol indexToUpdate = args.get(1);
 
-                if (baseCol instanceof Reference targetCol) {
+                if (baseCol instanceof Reference targetCol
+                        && targetCol.valueType() instanceof ArrayType<?> targeArrayType) {
                     rejectUpdatesToFieldsOfObjectArrays(tableInfo, targetCol, IS_OBJECT_ARRAY);
-                    assert targetCol.valueType() instanceof ArrayType<?> : "targetCol should be an array type.";
-                    assert indexToUpdate.valueType() instanceof IntegerType : "indexToUpdate should be an integer type.";
 
                     SimpleReference arrayElementRefForValueNormalization =
                         new SimpleReference(
                             targetCol.relation(),
                             targetCol.column(),
                             targetCol.granularity(),
-                            ((ArrayType<?>) targetCol.valueType()).innerType(),
+                            targeArrayType.innerType(),
                             targetCol.indexType(),
                             targetCol.isNullable(),
                             targetCol.hasDocValues(),
@@ -227,11 +225,11 @@ public final class UpdateAnalyzer {
                     rejectUpdatesToFieldsOfObjectArrays(tableInfo, targetCol, IS_OBJECT_ARRAY);
                 }
             }
-            throw new IllegalArgumentException(
-                String.format(
-                    Locale.ENGLISH,
-                    "cannot use expression %s as a left side of an assignment",
-                    assignment.columnName()));
+            throw new IllegalArgumentException(String.format(
+                Locale.ENGLISH,
+                "Can't use `%s` as left side of an assignment. Must use column or column[integer-index]",
+                target
+            ));
         }
         for (var e : arraySetFunctionAllocator.allocate().entrySet()) {
             if (assignmentByTargetCol.put(e.getKey(), e.getValue()) != null) {
