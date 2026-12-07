@@ -316,6 +316,9 @@ public final class EqOperator extends Operator<Object> {
                 continue;
             }
             ColumnIdent childColumn = columnIdent.getChild(key);
+            if (context.tableInfo().partitionedBy().contains(childColumn)) {
+                continue;
+            }
             var childRef = context.getRef(childColumn);
             var nestedStorageIdentifier = childRef != null ? childRef.storageIdent() : childColumn.fqn();
             Query innerQuery;
