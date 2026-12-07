@@ -872,7 +872,7 @@ with ``landmarks[from:to]``, where ``from`` and ``to`` are the integer array ind
     cr> select name, landmarks[1:2] from locations
     ... where name = 'Frogstar';
     +----------+-------------------------------------------+
-    | name     | "landmarks"[1:2]                          |
+    | name     | landmarks[1:2]                            |
     +----------+-------------------------------------------+
     | Frogstar | ["Total Perspective Vortex", "Milliways"] |
     +----------+-------------------------------------------+
@@ -883,7 +883,7 @@ When the ``from`` index is omitted, then the slice starts from the first element
     cr> select name, landmarks[:2] from locations
     ... where name = 'Frogstar';
     +----------+-------------------------------------------+
-    | name     | "landmarks"[:2]                           |
+    | name     | landmarks[:2]                             |
     +----------+-------------------------------------------+
     | Frogstar | ["Total Perspective Vortex", "Milliways"] |
     +----------+-------------------------------------------+
@@ -895,7 +895,7 @@ an upper-bound::
     cr> select name, landmarks[1:] from locations
     ... where name = 'Frogstar';
     +----------+-------------------------------------------+
-    | name     | "landmarks"[1:]                           |
+    | name     | landmarks[1:]                             |
     +----------+-------------------------------------------+
     | Frogstar | ["Total Perspective Vortex", "Milliways"] |
     +----------+-------------------------------------------+

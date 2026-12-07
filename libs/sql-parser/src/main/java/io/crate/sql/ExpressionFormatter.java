@@ -215,15 +215,16 @@ public final class ExpressionFormatter {
 
         @Override
         protected String visitSubscriptExpression(SubscriptExpression node, @Nullable List<Expression> parameters) {
-            return node.base() + "[" + node.index() + "]";
+            return node.base().accept(this, parameters) +
+                   "[" + node.index().accept(this, parameters) + "]";
         }
 
         @Override
         protected String visitArraySliceExpression(ArraySliceExpression node,
-                                                   List<Expression> context) {
-            return node.base() +
-                   "[" + node.from().map(Expression::toString).orElse("") + ":" +
-                   node.to().map(Expression::toString).orElse("") + "]";
+                                                   @Nullable List<Expression> parameters) {
+            return node.base().accept(this, parameters) +
+                   "[" + node.from().map(e -> e.accept(this, parameters)).orElse("") + ":" +
+                   node.to().map(e -> e.accept(this, parameters)).orElse("") + "]";
         }
 
         @Override
