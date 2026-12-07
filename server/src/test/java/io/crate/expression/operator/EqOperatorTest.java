@@ -233,6 +233,29 @@ public class EqOperatorTest extends ScalarTestCase {
     }
 
     @Test
+    public void test_obj_eq_obj_literal_does_not_query_partition_column_via_lucene() throws Exception {
+        QueryTester.Builder builder = new QueryTester.Builder(
+            THREAD_POOL,
+            clusterService,
+            Version.CURRENT,
+            "create table tbl (obj object(strict) as (x int, p text)) partitioned by (obj['p'])",
+            List.of("x")
+        );
+        Map<String, Object> map1 = Map.of("x", 1, "p", "x");
+        Map<String, Object> map2 = Map.of("x", 2, "p", "y");
+        builder.indexValues("obj", map1, map2);
+        try (QueryTester tester = builder.build()) {
+            String expression = "obj = {x=1, p='x'}";
+            Query query = tester.toQuery(expression);
+            assertThat(query)
+                .isExactlyInstanceOf(BooleanQuery.class)
+                .hasToString("+obj.x:[1 TO 1] #(obj = {\"x\"=1, \"p\"='x'})");
+            List<Object> result = tester.runQuery("obj", expression);
+            assertThat(result).containsExactly(map1);
+        }
+    }
+
+    @Test
     public void test_numeric_type_equals_number_types() {
         assertEvaluate("numeric_4_2 = 1.111", false, Literal.of(new BigDecimal("1.11")));
         assertEvaluate("numeric_4_2 = 100", false, Literal.of(new BigDecimal("100.01")));
