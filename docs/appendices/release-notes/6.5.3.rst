@@ -46,6 +46,11 @@ series.
 Fixes
 =====
 
+- Fixed an issue where a ``VIEW`` using a subscript or array slice on a
+  parenthesized expression, e.g. ``(obj || {n={c=1}})['n']``, returned a
+  different result than the same query executed directly on the source table.
+  ``VIEWs`` must be re-created to fix the issue.
+
 - Fixed an issue where selecting ``_doc`` system columns with no regular columns
   combined with an equals condition on a primary key column in the ``WHERE``
   clause returned ``NULL`` instead of the expected value.
