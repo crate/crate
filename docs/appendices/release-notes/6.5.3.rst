@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue where a query on an object like ``obj = {x=10, p=1}`` didn't
+  match any records if the table was partitioned by an object subcolumn like
+  ``obj['p']``.
+
 - Fixed an issue that caused :ref:`COPY FROM <sql-copy-from>` to ignore globs
   or to not use the dedicated handler (e.g. for ``s3://``) when the URI scheme
   was not written in lower case, e.g. ``FILE:///tmp/*.json``.
