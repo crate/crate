@@ -31,6 +31,17 @@ Run tests using multiple forks::
 This requires ``$JAVA_HOME`` to match the used toolchain version because
 maven/surefire won't use the toolchain JDK to run the test forks.
 
+Each fork's max heap is capped to ``2g`` (the ``tests.heap.size`` property),
+which is enough for the whole test suite, including the slow tests
+(``-Dtests.crate.slow=true``). A larger heap doesn't make the tests faster, it
+only increases memory usage. To override it::
+
+    $ ./mvnw test -DforkCount=4 -Dtests.heap.size=3g
+
+When choosing ``forkCount``, make sure that ``forkCount * tests.heap.size``
+fits into the available RAM. Most tests are CPU bound, so a fork count of about
+half the available CPU threads is a good starting point.
+
 Tests written with JUnit 5/6 (Jupiter, ``org.junit.jupiter.api.Test``) run
 concurrently within each fork, using a fixed pool of 4 threads. Tests which are
 not thread-safe must opt out using ``@Execution(ExecutionMode.SAME_THREAD)`` or

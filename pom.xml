@@ -95,6 +95,7 @@
                     <skip>${skipRunTests}</skip>
                     <argLine>
                         @{argLine}
+                        -Xmx${tests.heap.size}
                         -XX:TieredStopAtLevel=1
                         -XX:ReservedCodeCacheSize=512M
                         --add-modules jdk.incubator.vector
@@ -300,6 +301,11 @@
 
         <!-- see surefire plugin configuration for explanation -->
         <skipRunTests>false</skipRunTests>
+
+        <!-- Max heap size of each surefire fork. Without a cap, every fork defaults
+             to 25% of the physical RAM, which overcommits memory with forkCount > 4.
+             Override with -Dtests.heap.size=... -->
+        <tests.heap.size>2g</tests.heap.size>
 
         <!-- When bumping the JDK version run all:
       ./mvnw -P jmods -Dos.arch=x86_64 package -DskipTests=true
