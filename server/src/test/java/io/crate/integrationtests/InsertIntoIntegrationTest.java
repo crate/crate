@@ -1604,6 +1604,27 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
     }
 
     @Test
+    public void test_insert_with_doc_in_returning_clause() {
+        execute("create table t (" +
+                " id int," +
+                " o object," +
+                " owner text default 'crate'," +
+                " gen int generated always as id + 1" +
+                ") with (number_of_replicas=0)");
+
+        execute("insert into t (id, o) values (1, {b=1}) returning o, _doc, _doc['owner']");
+        assertThat(response).hasRows(
+            "{b=1}| {gen=2, id=1, o={b=1}, owner=crate}| crate"
+        );
+
+        execute("refresh table t");
+        execute("select o, _doc, _doc['owner'] from t");
+        assertThat(response).hasRows(
+            "{b=1}| {gen=2, id=1, o={b=1}, owner=crate}| crate"
+        );
+    }
+
+    @Test
     public void test_insert_with_owner_renamed_in_returning_clause() {
         execute("create table t (" +
                 " id int," +
@@ -1976,15 +1997,17 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
             // 1. Cached synthetics values are updated between index() calls
             // 2. Replica gets same values for functions
             //    which are non-deterministic even in the same transaction context: random(),gen+random_text_uuid()
-            execute("insert into tbl(a, o) values (?, {}) returning b, o['c']", new Object[]{i});
-            String returningTopLevel = (String) response.rows()[0][0];
-            Integer returningSubColumn = (Integer) response.rows()[0][1];
+            execute(
+                "insert into tbl(a, o) values (?, {}) returning b, o['c'], _doc, _doc['b'], _doc['o']['c']",
+                new Object[]{i});
+            Object[] returned = response.rows()[0];
             execute("refresh table tbl");
-            execute("select b, o['c'] from tbl where a = ?", new Object[]{i});
-            String persistedTopLevel = (String) response.rows()[0][0];
-            Integer persistedSubColumn = (Integer) response.rows()[0][1];
-            assertThat(persistedTopLevel).isEqualTo(returningTopLevel);
-            assertThat(persistedSubColumn).isEqualTo(returningSubColumn);
+            execute("select b, o['c'], _doc, _doc['b'], _doc['o']['c'] from tbl where a = ?", new Object[]{i});
+            Object[] persisted = response.rows()[0];
+            assertThat(persisted).containsExactly(returned);
+            // _doc must not re-evaluate non-deterministic expressions
+            assertThat(returned[3]).isEqualTo(returned[0]);
+            assertThat(returned[4]).isEqualTo(returned[1]);
         }
     }
 

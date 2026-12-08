@@ -30,7 +30,6 @@ import static io.crate.types.GeoShapeType.Names.TREE_BKD;
 import static io.crate.types.GeoShapeType.Names.TREE_GEOHASH;
 import static io.crate.types.GeoShapeType.Names.TREE_LEGACY_QUADTREE;
 import static io.crate.types.GeoShapeType.Names.TREE_QUADTREE;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.elasticsearch.cluster.metadata.Metadata.OID_UNASSIGNED;
 
@@ -657,6 +656,93 @@ public class IndexerTest extends CrateDummyClusterServiceUnitTest {
 
         Object[] returnValues = indexer.returnValues(item(10));
         assertThat(returnValues).containsExactly("dummy-id-1", 10, 20);
+    }
+
+    @Test
+    public void test_return_values_include_doc_with_defaults_and_generated_columns() throws Exception {
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("""
+                create table tbl (
+                    x int,
+                    y int default 20,
+                    z int as x + 1,
+                    n text,
+                    r text default gen_random_text_uuid(),
+                    o object as (
+                        a int,
+                        b int as o['a'] + 1,
+                        c double as random()
+                    )
+                )
+                """);
+
+        DocTableInfo table = e.resolveTableInfo("tbl");
+        Indexer indexer = new Indexer(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(e.getSessionSettings()),
+            e.nodeCtx,
+            List.of(
+                table.getReference(ColumnIdent.of("x")),
+                table.getReference(ColumnIdent.of("o"))
+            ),
+            null, new Symbol[] {
+                table.getReference(ColumnIdent.of("_doc")),
+                table.getReference(ColumnIdent.of("_doc", "o")),
+                table.getReference(ColumnIdent.of("_doc", List.of("o", "b"))),
+                table.getReference(ColumnIdent.of("_doc", "n")),
+                table.getReference(ColumnIdent.of("r")),
+                table.getReference(ColumnIdent.of("o")),
+            }
+        );
+
+        for (int i = 0; i < 2; i++) {
+            // Two iterations to ensure cached non-deterministic values are refreshed between items
+            // insert into tbl (x, o) values (?, {a=1}) returning _doc, _doc['o'], _doc['o']['b'], _doc['n'], r, o
+            IndexItem item = item(10 + i, Map.of("a", 1));
+            ParsedDocument doc = indexer.index(item);
+            Object[] returnValues = indexer.returnValues(item);
+
+            // _doc must not re-evaluate non-deterministic expressions: it matches the indexed source
+            // and the values returned for the regular columns
+            assertThat(returnValues[0]).isEqualTo(sourceMap(doc, table));
+            assertThat(returnValues[0]).isEqualTo(Map.of(
+                "x", 10 + i,
+                "y", 20,
+                "z", 11 + i,
+                "r", returnValues[4],
+                "o", returnValues[5]
+            ));
+            assertThat(returnValues[1]).isEqualTo(returnValues[5]);
+            assertThat(returnValues[2]).isEqualTo(2);
+            assertThat(returnValues[3]).isNull();
+            assertThat(returnValues[5]).isEqualTo(Map.of("a", 1, "b", 2, "c", ((Map<?, ?>) returnValues[5]).get("c")));
+        }
+    }
+
+    @Test
+    public void test_return_values_doc_includes_dynamic_columns() throws Exception {
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (x int) with (column_policy = 'dynamic')");
+        DocTableInfo table = e.resolveTableInfo("tbl");
+        Reference x = table.getReference(ColumnIdent.of("x"));
+        Reference y = new DynamicReference(table.ident(), ColumnIdent.of("y"), RowGranularity.DOC, 2);
+        Indexer indexer = new Indexer(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(e.getSessionSettings()),
+            e.nodeCtx,
+            new ArrayList<>(List.of(x, y)),
+            null, new Symbol[] {
+                table.getReference(ColumnIdent.of("_doc")),
+            }
+        );
+
+        // insert into tbl (x, y) values (10, 'foo') returning _doc
+        Object[] returnValues = indexer.returnValues(item(10, "foo"));
+        assertThat(returnValues).containsExactly(Map.of("x", 10, "y", "foo"));
     }
 
     @Test

@@ -919,6 +919,19 @@ public class UpdateIntegrationTest extends IntegTestCase {
     }
 
     @Test
+    public void test_update_returning_doc() throws Exception {
+        execute("create table test (id int primary key, o object, message string) clustered into 2 shards");
+        execute("insert into test values (1, {b=1}, 'msg'), (2, {b=2}, 'msg2')");
+        execute("refresh table test");
+
+        execute("update test set message='updated' where id = 1 returning _doc");
+        assertThat(response).hasRows("{id=1, message=updated, o={b=1}}");
+
+        execute("update test set o['b'] = 3 where message = 'msg2' returning _doc, _doc['o']");
+        assertThat(response).hasRows("{id=2, message=msg2, o={b=3}}| {b=3}");
+    }
+
+    @Test
     public void test_update_by_id_returning_id_with_outputname() throws Exception {
         execute("create table test (id int primary key, message string) clustered into 2 shards");
         execute("insert into test values(1, 'msg');");
