@@ -239,8 +239,10 @@ public class CharacterType extends StringType {
     public int compare(String val1, String val2) {
         // pads for values shorter than the length limit and also strips excess blank padding which should be ignored
         // when compared.
-        return stripTrailingBlankPadding(padEnd(val1, lengthLimit, ' '))
-            .compareTo(stripTrailingBlankPadding(padEnd(val2, lengthLimit, ' ')));
+        return super.compare(
+            stripTrailingBlankPadding(padEnd(val1, lengthLimit, ' ')),
+            stripTrailingBlankPadding(padEnd(val2, lengthLimit, ' '))
+        );
     }
 
     @Override
