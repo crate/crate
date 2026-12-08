@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
+import org.apache.lucene.util.BytesRef;
 import org.junit.Test;
 
 import io.crate.metadata.CoordinatorTxnCtx;
@@ -44,6 +45,28 @@ public class StringTypeTest extends DataTypeTestCase<String> {
     public void test_implicit_cast_boolean_to_text() {
         assertThat(DataTypes.STRING.implicitCast(true)).isEqualTo("t");
         assertThat(DataTypes.STRING.implicitCast(false)).isEqualTo("f");
+    }
+
+    @Test
+    public void test_compare_uses_unicode_code_point_order() {
+        // String comparisons must use the same order as Lucene's UTF-8 encoding.
+        var values = List.of(
+            "",
+            "a",
+            "\uD7FF",
+            "Ａ",
+            "𐀀",
+            "😀",
+            "😁",
+            "x😀"
+        );
+        for (String left : values) {
+            for (String right : values) {
+                assertThat(Integer.signum(StringType.INSTANCE.compare(left, right)))
+                    .as("compare %s with %s", left, right)
+                    .isEqualTo(Integer.signum(new BytesRef(left).compareTo(new BytesRef(right))));
+            }
+        }
     }
 
     @Test
