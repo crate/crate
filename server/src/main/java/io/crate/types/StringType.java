@@ -378,7 +378,22 @@ public class StringType extends DataType<String> implements Streamer<String> {
 
     @Override
     public int compare(String val1, String val2) {
-        return val1.compareTo(val2);
+        return compareCodePointOrder(val1, val2);
+    }
+
+    private static int compareCodePointOrder(String left, String right) {
+        int leftIdx = 0;
+        int rightIdx = 0;
+        while (leftIdx < left.length() && rightIdx < right.length()) {
+            int leftCodePoint = left.codePointAt(leftIdx);
+            int rightCodePoint = right.codePointAt(rightIdx);
+            if (leftCodePoint != rightCodePoint) {
+                return Integer.compare(leftCodePoint, rightCodePoint);
+            }
+            leftIdx += Character.charCount(leftCodePoint);
+            rightIdx += Character.charCount(rightCodePoint);
+        }
+        return Integer.compare(left.length() - leftIdx, right.length() - rightIdx);
     }
 
     @Override
