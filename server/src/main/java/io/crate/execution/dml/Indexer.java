@@ -122,7 +122,6 @@ public class Indexer {
     private final List<Input<?>> returnValueInputs;
     private final List<Synthetic> undeterministic = new ArrayList<>();
     private final Function<ColumnIdent, Reference> getRef;
-    private final boolean writeOids;
     private final Version tableVersionCreated;
     @Nullable
     private final UpdateToInsert updateToInsert;
@@ -511,7 +510,7 @@ public class Indexer {
         }
         this.indexOrder = table.rootColumns();
         this.synthetics = new HashMap<>();
-        this.writeOids = table.versionCreated().onOrAfter(DocTableInfo.COLUMN_OID_VERSION);
+        boolean writeOids = table.versionCreated().onOrAfter(DocTableInfo.COLUMN_OID_VERSION);
         this.getRef = table::getReference;
         InputFactory inputFactory = new InputFactory(nodeCtx);
         SymbolEvaluator symbolEval = new SymbolEvaluator(txnCtx, nodeCtx, SubQueryResults.EMPTY);
@@ -747,9 +746,10 @@ public class Indexer {
     /**
      * Trigger resolving of columns and update indexers if needed.
      * Should be only triggered when new columns were detected by {@link #collectSchemaUpdates(IndexItem)}
-     * and added to the cluster state
+     * and added to the cluster state.
+     * Also updates the indexing order to the root columns of {@code newTable}.
      *
-     * @param getRef A function that returns a reference for a given column ident based on the current cluster state
+     * @param newTable The table info based on the current cluster state, including the newly added columns.
      */
     public void updateTargets(DocTableInfo newTable) {
         Function<ColumnIdent, Reference> getRef = newTable::getReference;
@@ -831,8 +831,8 @@ public class Indexer {
         for (var column : table.notNullColumns()) {
             Reference ref = table.getReference(column);
             DataType<?> readType = table.getReadType(column);
-            int arrayProjectionDimensions = ArrayType.dimensions(readType) - ArrayType.dimensions(ref.valueType());
             assert ref != null : "Column in #notNullColumns must be available via table.getReference";
+            int arrayProjectionDimensions = ArrayType.dimensions(readType) - ArrayType.dimensions(ref.valueType());
             if (targetColumns.contains(ref)) {
                 columnConstraints.merge(ref.column(), new NotNull(column), MultiCheck::merge);
             } else if (ref instanceof GeneratedReference generated) {
