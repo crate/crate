@@ -617,19 +617,30 @@ public class Indexer {
         if (returnValues == null) {
             this.returnValueInputs = null;
         } else {
+            Function<Reference, Input<?>> returnValueInput = ref -> {
+                // Using Synthetic if available, it caches results to ensure non-deterministic functions yield the same result
+                // across indexing and return values
+                Synthetic synthetic = synthetics.get(ref.column());
+                if (synthetic == null) {
+                    Input<?> input = ctxForRefs.add(ref);
+                    // If 'ref' is an object column with synthetic children, the synthetic values need to be merged
+                    return () -> mergeSyntheticChildren(ref, input);
+                } else {
+                    return synthetic;
+                }
+            };
             Context<Input<?>> ctxForReturnValues = inputFactory.ctxForRefs(
                 txnCtx,
                 ref -> {
-                    // Using Synthetic if available, it caches results to ensure non-deterministic functions yield the same result
-                    // across indexing and return values
-                    Synthetic synthetic = synthetics.get(ref.column());
-                    if (synthetic == null) {
-                        Input<?> input = ctxForRefs.add(ref);
-                        // If 'ref' is an object column with synthetic children, the synthetic values need to be merged
-                        return () -> mergeSyntheticChildren(ref, input);
-                    } else {
-                        return synthetic;
+                    ColumnIdent column = ref.column();
+                    if (column.getRoot().equals(SysColumns.DOC)) {
+                        Input<Map<String, Object>> docInput = docInput(table, returnValueInput);
+                        if (column.isRoot()) {
+                            return docInput;
+                        }
+                        return () -> Maps.getByPath(docInput.value(), column.path());
                     }
+                    return returnValueInput.apply(ref);
                 }
             );
             this.returnValueInputs = new ArrayList<>(returnValues.length);
@@ -707,6 +718,31 @@ public class Indexer {
         } else {
             return value;
         }
+    }
+
+    /**
+     * Builds an input for the {@link SysColumns#DOC} column, used in {@code RETURNING _doc}.
+     * Contains all non-null root column values, including generated, default and dynamically added ones.
+     */
+    private Input<Map<String, Object>> docInput(DocTableInfo table, Function<Reference, Input<?>> createInput) {
+        Map<String, Input<?>> inputs = new LinkedHashMap<>();
+        // target columns may contain dynamically added root columns, not yet part of the table
+        for (Reference ref : Lists.concat(table.rootColumns(), columns)) {
+            ColumnIdent column = ref.column();
+            if (column.isRoot() && !column.isSystemColumn()) {
+                inputs.computeIfAbsent(column.name(), _ -> createInput.apply(ref));
+            }
+        }
+        return () -> {
+            Map<String, Object> doc = new LinkedHashMap<>();
+            inputs.forEach((name, input) -> {
+                Object value = input.value();
+                if (value != null) {
+                    doc.put(name, value);
+                }
+            });
+            return doc;
+        };
     }
 
     /**
