@@ -31,6 +31,13 @@ Run tests using multiple forks::
 This requires ``$JAVA_HOME`` to match the used toolchain version because
 maven/surefire won't use the toolchain JDK to run the test forks.
 
+Tests written with JUnit 5/6 (Jupiter, ``org.junit.jupiter.api.Test``) run
+concurrently within each fork, using a fixed pool of 4 threads. Tests which are
+not thread-safe must opt out using ``@Execution(ExecutionMode.SAME_THREAD)`` or
+synchronize access to shared resources using ``@ResourceLock``. JUnit 4 tests
+(run by the JUnit Vintage engine) are not affected and run sequentially within
+each fork.
+
 Run all `doctests`_::
 
     $ ./blackbox/bin/test-docs
