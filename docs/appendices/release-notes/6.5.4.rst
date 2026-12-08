@@ -223,3 +223,6 @@ Fixes
   sub-columns was used in a generated column or a fulltext index. Instead, it
   could fail with a ``NullPointerException``.
 
+- Fixed ``TEXT`` and ``CHARACTER`` comparisons involving supplementary Unicode
+  characters to use Unicode code-point order, consistent with Lucene's UTF-8
+  ordering.
