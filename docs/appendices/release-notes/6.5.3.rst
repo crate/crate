@@ -46,6 +46,12 @@ series.
 Fixes
 =====
 
+- Fixed an issue where using the ``_doc`` system column in the ``RETURNING``
+  clause of ``INSERT`` or ``UPDATE`` statements returned ``NULL`` instead of
+  the written row, e.g.::
+
+      INSERT INTO t (o) VALUES ({b=1}) RETURNING _doc;
+
 - Fixed an issue where a ``VIEW`` using a subscript or array slice on a
   parenthesized expression, e.g. ``(obj || {n={c=1}})['n']``, returned a
   different result than the same query executed directly on the source table.
