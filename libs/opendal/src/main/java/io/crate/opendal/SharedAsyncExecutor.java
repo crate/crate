@@ -49,7 +49,18 @@ public class SharedAsyncExecutor implements AutoCloseable {
 
     private SharedAsyncExecutor(Settings settings) {
         int numOfProcessors = EsExecutors.numberOfProcessors(settings);
-        this.asyncExecutor = AsyncExecutor.createTokioExecutor(numOfProcessors);
+        try {
+            this.asyncExecutor = AsyncExecutor.createTokioExecutor(numOfProcessors);
+        } catch (ExceptionInInitializerError | NoClassDefFoundError | UnsatisfiedLinkError e) {
+            throw new IllegalStateException(
+                "Unable to load the OpenDAL native library (opendal_java). " +
+                "Make sure the JVM is started with -Djava.library.path=<CRATE_HOME>/lib, " +
+                "this is done automatically by the bin/crate and bin/crate.bat scripts, " +
+                "but must be configured explicitly if CrateDB is launched in a different way " +
+                "(e.g. by a service wrapper)",
+                e
+            );
+        }
     }
 
     public AsyncExecutor asyncExecutor() {

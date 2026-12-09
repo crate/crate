@@ -73,6 +73,20 @@ General
 .. _Unix-like operating systems: https://docs.oracle.com/javase/8/docs/technotes/tools/unix/java.html
 .. _Microsoft Windows: https://docs.oracle.com/javase/8/docs/technotes/tools/windows/java.html
 
+.. _conf-env-custom-launcher:
+
+.. NOTE::
+
+    The ``bin/crate`` and ``bin/crate.bat`` scripts set several Java options
+    required by CrateDB. If you start CrateDB in a different way, e.g. with a
+    Windows service wrapper, you must pass the same options to the JVM.
+
+    Among those, ``-Djava.library.path=<CRATE_HOME>/lib`` is needed so that
+    the native OpenDAL library (``libopendal_java.so`` on Linux,
+    ``opendal_java.dll`` on Windows, ``libopendal_java.dylib`` on macOS),
+    which is used by ``COPY FROM/TO`` with ``s3://`` or ``az://`` URIs and by
+    the ``s3``, ``azure`` and ``gcs`` repository types, can be loaded.
+
 .. _conf-env-heap-size:
 
 ``CRATE_HEAP_SIZE``: *size*
