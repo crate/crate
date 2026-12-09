@@ -49,6 +49,8 @@ import org.joda.time.Period;
 import org.joda.time.PeriodType;
 import org.junit.Test;
 
+import com.carrotsearch.hppc.IntIndexedContainer;
+
 import io.crate.analyze.relations.AnalyzedRelation;
 import io.crate.analyze.relations.DocTableRelation;
 import io.crate.analyze.relations.TableFunctionRelation;
@@ -61,6 +63,7 @@ import io.crate.exceptions.RelationUnknown;
 import io.crate.exceptions.SchemaUnknownException;
 import io.crate.exceptions.UnsupportedFeatureException;
 import io.crate.exceptions.UnsupportedFunctionException;
+import io.crate.execution.dsl.phases.RoutedCollectPhase;
 import io.crate.execution.engine.aggregation.impl.average.AverageAggregation;
 import io.crate.expression.operator.EqOperator;
 import io.crate.expression.operator.GteOperator;
@@ -87,7 +90,9 @@ import io.crate.expression.symbol.SymbolType;
 import io.crate.expression.symbol.Symbols;
 import io.crate.metadata.FunctionType;
 import io.crate.metadata.RelationName;
+import io.crate.metadata.Routing;
 import io.crate.metadata.sys.SysNodesTableInfo;
+import io.crate.planner.node.dql.Collect;
 import io.crate.sql.parser.ParsingException;
 import io.crate.sql.tree.BitString;
 import io.crate.sql.tree.ColumnPolicy;
@@ -3251,5 +3256,27 @@ public class SelectStatementAnalyzerTest extends CrateDummyClusterServiceUnitTes
         assertThatThrownBy(() -> executor.analyze(stmt))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("Predicate must have type boolean. Got `count(*)` of type bigint");
+    }
+
+    @Test
+    public void test_can_access_partition_column_as_part_of_doc_in_where_clause() throws Exception {
+        String createTable = "create table tbl (x int, o object as (p int)) partitioned by (o['p'])";
+        var executor = SQLExecutor.of(clusterService)
+            .addTable(createTable, List.of("1"), List.of("2"));
+        Collect collect = executor.plan("select * from tbl where _doc['o']['p'] = 1");
+        RoutedCollectPhase collectPhase = (RoutedCollectPhase) collect.collectPhase();
+        Routing routing = collectPhase.routing();
+        Map<String, IntIndexedContainer> indices = routing.locations().values().iterator().next();
+        assertThat(indices).hasSize(1);
+
+        collect = executor.plan("select * from tbl where _doc['o']['p'] = 3");
+        collectPhase = (RoutedCollectPhase) collect.collectPhase();
+        assertThat(collectPhase.where()).isLiteral(false);
+
+        collect = executor.plan("select * from tbl");
+        collectPhase = (RoutedCollectPhase) collect.collectPhase();
+        routing = collectPhase.routing();
+        indices = routing.locations().values().iterator().next();
+        assertThat(indices).hasSize(2);
     }
 }
