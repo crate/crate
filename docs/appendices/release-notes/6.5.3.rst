@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue where using ``array_set`` mutated its first argument expression
+  as a side-effect. If the argument expression was used multiple times in a
+  statement, subsequent occurrences returned the wrong value.
+
 - Fixed an issue that caused ``UPDATE`` statements trying to update an element
   of an object using another column as subscript key to raise a
   ``ClassCastException`` instead of a more user-friendly error.
