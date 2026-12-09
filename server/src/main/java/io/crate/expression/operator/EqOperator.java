@@ -240,6 +240,12 @@ public final class EqOperator extends Operator<Object> {
             // There is no benefit of using array length queries for eqOperator on non-empty arrays,
             // see https://github.com/crate/crate/pull/16479#issuecomment-2310825868
 
+            // IS DISTINCT FROM cannot use the terms query as a pre-filter because distinct arrays can
+            // share values or contain the same values in a different order.
+            if (termQueryOccur == Occur.MUST_NOT) {
+                return genericFunctionFilter;
+            }
+
             // wrap boolTermsFilter and genericFunction filter in an additional BooleanFilter to control the ordering of the filters
             // termsFilter is applied first
             // afterwards the more expensive genericFunctionFilter
