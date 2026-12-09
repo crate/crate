@@ -43,6 +43,7 @@ import io.crate.metadata.FunctionType;
 import io.crate.metadata.Reference;
 import io.crate.metadata.doc.SysColumns;
 import io.crate.sql.tree.ComparisonExpression;
+import io.crate.types.BooleanType;
 
 public final class WhereClauseValidator {
 
@@ -50,7 +51,19 @@ public final class WhereClauseValidator {
 
     private WhereClauseValidator() {}
 
+    public static void ensureBoolean(Symbol query) {
+        if (query.valueType().id() != BooleanType.ID) {
+            throw new UnsupportedOperationException(String.format(
+                Locale.ENGLISH,
+                "Predicate must have type boolean. Got `%s` of type %s",
+                query,
+                query.valueType().getName()
+            ));
+        }
+    }
+
     public static void validate(Symbol query) {
+        ensureBoolean(query);
         query.accept(VISITOR, new ArrayDeque<>());
     }
 

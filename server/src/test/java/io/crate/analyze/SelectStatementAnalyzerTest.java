@@ -35,6 +35,7 @@ import static io.crate.testing.Asserts.isScopedSymbol;
 import static io.crate.testing.Asserts.toCondition;
 import static io.crate.types.ArrayType.makeArray;
 import static org.assertj.core.api.Assertions.anyOf;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
@@ -3233,5 +3234,22 @@ public class SelectStatementAnalyzerTest extends CrateDummyClusterServiceUnitTes
             "SELECT * FROM t JOIN t AS tt ON t.c = (SELECT 1)"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("uncorrelated subqueries are not supported in the JOIN ON clause");
+    }
+
+    @Test
+    public void test_where_expression_must_have_bool_type() throws Exception {
+        var executor = SQLExecutor.of(clusterService);
+        assertThatThrownBy(() -> executor.analyze("select * from sys.summits where height"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Predicate must have type boolean. Got `height` of type integer");
+    }
+
+    @Test
+    public void test_having_expression_must_have_bool_type() throws Exception {
+        String stmt = "select mountain, count(*) from sys.summits group by 1 having count(*)";
+        var executor = SQLExecutor.of(clusterService);
+        assertThatThrownBy(() -> executor.analyze(stmt))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Predicate must have type boolean. Got `count(*)` of type bigint");
     }
 }

@@ -46,6 +46,9 @@ series.
 Fixes
 =====
 
+- Improved the error message returned if trying to filter on a non-boolean
+  expression.
+
 - Fixed an issue that allowed to drop a primary key, partitioned by or clustered
   by column if it was the child of an object column.
 
