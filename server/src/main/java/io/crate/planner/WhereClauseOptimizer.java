@@ -226,7 +226,16 @@ public final class WhereClauseOptimizer {
 
     private static boolean supportsRouting(DocTableInfo table, ColumnIdent column) {
         Reference ref = table.getReference(column);
-        return ref == null || ref.valueType().supportsRouting();
+        if (ref == null) {
+            return true;
+        }
+        try {
+            ref.valueType().clusteredByValue();
+            return true;
+        } catch (UnsupportedOperationException e) {
+            // Table created before 6.6.0, where we disallowed types for CLUSTERED BY
+            return false;
+        }
     }
 
     private static List<Integer> getPartitionIndices(List<ColumnIdent> pkCols, List<ColumnIdent> partitionCols) {

@@ -253,12 +253,6 @@ public class GeoShapeType extends DataType<Map<String, Object>> implements Strea
     }
 
     @Override
-    public boolean supportsRouting() {
-        // toString() depends on the key order, so equal shapes could result in different routing values
-        return false;
-    }
-
-    @Override
     public Sort sortSupport() {
         return Sort.NONE;
     }

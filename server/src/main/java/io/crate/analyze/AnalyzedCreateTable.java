@@ -176,13 +176,15 @@ public record AnalyzedCreateTable(
 
         Optional<Symbol> clusteredByColumn = clusteredBy.flatMap(ClusteredBy::column);
         clusteredByColumn.ifPresent(column -> {
-            if (!column.valueType().supportsRouting()) {
+            try {
+                column.valueType().clusteredByValue();
+            } catch (UnsupportedOperationException e) {
                 throw new IllegalArgumentException(String.format(
                     Locale.ENGLISH,
                     "Cannot use column %s of type %s in CLUSTERED BY clause",
                     column.toColumn().sqlFqn(),
                     column.valueType().getName()
-                ));
+                ), e);
             }
         });
         Optional<ColumnIdent> optClusteredBy = clusteredByColumn.map(Symbol::toColumn);

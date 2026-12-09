@@ -656,12 +656,6 @@ public class ObjectType extends DataType<Map<String, Object>> implements Streame
     }
 
     @Override
-    public boolean supportsRouting() {
-        // toString() depends on the key order, so equal objects could result in different routing values
-        return false;
-    }
-
-    @Override
     public Sort sortSupport() {
         return Sort.NONE;
     }

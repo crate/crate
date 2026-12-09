@@ -188,6 +188,11 @@ public class IntegerType extends IntegralType<Integer> implements Streamer<Integ
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Number> storageSupport() {
         return STORAGE;
     }

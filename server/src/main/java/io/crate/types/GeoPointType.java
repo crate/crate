@@ -274,6 +274,11 @@ public class GeoPointType extends DataType<Point> implements Streamer<Point>, Fi
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Point> storageSupport() {
         return STORAGE;
     }

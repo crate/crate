@@ -110,7 +110,7 @@ public class DocKeys implements Iterable<DocKeys.DocKey> {
             if (clusteredByIdx >= 0) {
                 Symbol clusteredBy = key.get(clusteredByIdx);
                 Object value = SymbolEvaluator.evaluate(txnCtx, nodeCtx, clusteredBy, params, subQueryResults);
-                return clusteredBy.valueType().toRoutingValue(value);
+                return clusteredBy.valueType().clusteredByValue().toRoutingValue(value);
             }
             return getId(txnCtx, nodeCtx, params, subQueryResults);
         }

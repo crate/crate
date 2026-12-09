@@ -173,6 +173,11 @@ public class ByteType extends IntegralType<Byte> implements Streamer<Byte>, Fixe
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Number> storageSupport() {
         return STORAGE;
     }

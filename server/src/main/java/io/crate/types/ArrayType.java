@@ -590,8 +590,9 @@ public class ArrayType<T> extends DataType<List<T>> {
     }
 
     @Override
-    public boolean supportsRouting() {
-        return innerType.supportsRouting();
+    public ClusteredByValue clusteredByValue() {
+        innerType.clusteredByValue(); // throws if the inner type is unsupported
+        return ClusteredByValue.TO_STRING;
     }
 
     @Override

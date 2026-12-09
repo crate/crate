@@ -38,7 +38,7 @@ import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.NodeContext;
 import io.crate.metadata.TransactionContext;
 import io.crate.metadata.doc.SysColumns;
-import io.crate.types.DataType;
+import io.crate.types.ClusteredByValue;
 import io.crate.types.DataTypes;
 
 @NotThreadSafe
@@ -47,7 +47,7 @@ public class RowShardResolver {
     private final Function<List<String>, String> idFunction;
     private final List<Input<?>> primaryKeyInputs;
     private final Input<?> routingInput;
-    private final @Nullable DataType<?> routingType;
+    private final @Nullable ClusteredByValue clusteredByValue;
     private final Iterable<CollectExpression<Row, ?>> expressions;
 
     private String id;
@@ -73,9 +73,18 @@ public class RowShardResolver {
         }
         if (routingSymbol == null) {
             routingInput = null;
-            routingType = null;
+            clusteredByValue = null;
         } else {
-            routingType = routingSymbol.valueType();
+            ClusteredByValue value;
+            try {
+                value = routingSymbol.valueType().clusteredByValue();
+            } catch (UnsupportedOperationException e) {
+                // Tables created before 6.6.0, where we disallowed types for CLUSTERED BY
+                // keep using toString() so that existing rows are still routed to the
+                // correct shard
+                value = ClusteredByValue.TO_STRING;
+            }
+            clusteredByValue = value;
             int idx = primaryKeySymbols.indexOf(routingSymbol);
             if (idx == -1) {
                 routingInput = context.add(routingSymbol);
@@ -104,20 +113,20 @@ public class RowShardResolver {
             // Reuse value from primaryKeyInput if clustered by is part of primary key columns
             // to avoid duplicate evaluation in case of undeterministic functions (e.g. default uuid)
             int pkIdx = primaryKeyInputs.indexOf(routingInput);
-            assert routingType != null : "routingType cannot be null if routingInput != null";
+            assert clusteredByValue != null : "clusteredByValue cannot be null if routingInput != null";
             if (pkIdx > -1) {
                 Object value = rawPkValues.get(pkIdx);
                 // `id` value is created using StringType.implicitCast
-                // `routing` value is created using DataType.toRoutingValue (value.toString() by default)
+                // `routing` value is created using DataType.clusteredByValue (value.toString() by default)
                 // This can lead to different values. E.g. bool `t` vs `true`
-                routing = value == null ? null : routingType.toRoutingValue(value);
+                routing = value == null ? null : clusteredByValue.toRoutingValue(value);
             } else {
                 // If clustered by column is specified it cannot be null.
                 var clusteredBy = routingInput.value();
                 if (clusteredBy == null) {
                     throw new IllegalArgumentException("Clustered by value must not be NULL");
                 }
-                routing = routingType.toRoutingValue(clusteredBy);
+                routing = clusteredByValue.toRoutingValue(clusteredBy);
             }
         }
         pkValues = mutateToStringValues(rawPkValues);

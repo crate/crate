@@ -129,7 +129,7 @@ public class WhereClause {
             for (Symbol symbol : clusteredBy) {
                 assert symbol instanceof Literal : "clustered by symbols must be literals";
                 Literal<?> literal = (Literal<?>) symbol;
-                result.add(literal.valueType().toRoutingValue(literal.value()));
+                result.add(literal.valueType().clusteredByValue().toRoutingValue(literal.value()));
             }
             return result;
         } else {

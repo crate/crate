@@ -331,12 +331,11 @@ public abstract class DataType<T> implements Comparable<DataType<?>>, Writeable,
         return Sort.SORT_FIELD;
     }
 
-    public boolean supportsRouting() {
-        return true;
-    }
-
-    public String toRoutingValue(Object value) {
-        return value.toString();
+    /// Returns the {@link ClusteredByValue} used to compute the routing value if the type is used as
+    /// `CLUSTERED BY` column.
+    public ClusteredByValue clusteredByValue() {
+        throw new UnsupportedOperationException(
+            "Type `" + getName() + "` cannot be used as CLUSTERED BY column");
     }
 
     /**
