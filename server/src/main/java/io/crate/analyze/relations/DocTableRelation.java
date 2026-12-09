@@ -134,7 +134,9 @@ public class DocTableRelation extends AbstractTableRelation<DocTableInfo> {
     }
 
     private void ensureNotUpdated(ColumnIdent columnUpdated, ColumnIdent protectedColumnIdent, String errorMessage) {
-        if (columnUpdated.equals(protectedColumnIdent) || protectedColumnIdent.isChildOf(columnUpdated)) {
+        if (columnUpdated.equals(protectedColumnIdent)
+                || protectedColumnIdent.isChildOf(columnUpdated)
+                || columnUpdated.isChildOf(protectedColumnIdent)) {
             throw new ColumnValidationException(columnUpdated.toString(), tableInfo.ident(), errorMessage);
         }
     }

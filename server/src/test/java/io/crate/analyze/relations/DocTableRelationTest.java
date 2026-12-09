@@ -73,4 +73,17 @@ public class DocTableRelationTest extends CrateDummyClusterServiceUnitTest {
             .isExactlyInstanceOf(ColumnValidationException.class)
             .hasMessage("Validation failed for i: Updating a clustered-by column is not supported");
     }
+
+    @Test
+    public void test_updating_child_of_clustered_object_root_is_not_supported() {
+        DocTableInfo tableInfo = SQLExecutor.tableInfo(
+            new RelationName("doc", "t1"),
+            "create table doc.t1 (o object as (x int)) clustered by (o)",
+            clusterService);
+        DocTableRelation rel = new DocTableRelation(tableInfo);
+
+        assertThatThrownBy(() -> rel.ensureColumnCanBeUpdated(ColumnIdent.of("o", "x")))
+            .isExactlyInstanceOf(ColumnValidationException.class)
+            .hasMessage("Validation failed for o['x']: Updating a clustered-by column is not supported");
+    }
 }
