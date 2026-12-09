@@ -27,6 +27,7 @@ import java.util.Map;
 
 import io.crate.expression.reference.ReferenceResolver;
 import io.crate.expression.reference.partitioned.PartitionExpression;
+import io.crate.metadata.doc.SysColumns;
 
 public class PartitionReferenceResolver implements ReferenceResolver<PartitionExpression> {
 
@@ -43,7 +44,11 @@ public class PartitionReferenceResolver implements ReferenceResolver<PartitionEx
 
     @Override
     public PartitionExpression getImplementation(Reference ref) {
-        PartitionExpression expression = expressionMap.get(ref.column());
+        ColumnIdent column = ref.column();
+        if (column.name().equals(SysColumns.Names.DOC)) {
+            column = column.shiftRight();
+        }
+        PartitionExpression expression = expressionMap.get(column);
         assert expression != null : "granularity < PARTITION should have been resolved already";
         return expression;
     }

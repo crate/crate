@@ -55,3 +55,6 @@ Fixes
 
   returned rows where ``name`` was ``MÜLLER``, but with ``false`` for the
   ``ILIKE`` expression in the select list.
+
+- Fixed an issue that caused filtering on a partitioned by column as part of a
+  ``_doc[...]`` expression to result in a ``NullPointerException``.
