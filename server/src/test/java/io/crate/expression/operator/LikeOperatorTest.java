@@ -233,4 +233,47 @@ public class LikeOperatorTest extends ScalarTestCase {
             .isExactlyInstanceOf(IllegalArgumentException.class)
             .hasMessage("pattern 'abc' must not end with escape character 'c'");
     }
+
+    @Test
+    public void test_like_with_non_ascii_letters() {
+        // Literal value and pattern, normalized
+        assertNormalize("'Müller' like 'Müller'", isLiteral(true));
+        assertNormalize("'Москва' like 'Моск%'", isLiteral(true));
+        assertNormalize("'Élan' like '_lan'", isLiteral(true));
+        assertNormalize("'MÜLLER' like 'müller'", isLiteral(false));
+        assertNormalize("'Москва' like 'москва'", isLiteral(false));
+        assertNormalize("'MÜLLER' not like 'müller'", isLiteral(true));
+
+        // Literal (precompiled) pattern, evaluated per row
+        assertEvaluate("name like 'Müller'", true, Literal.of("Müller"));
+        assertEvaluate("name like 'müller'", false, Literal.of("MÜLLER"));
+        assertEvaluate("name like 'МОСК%'", false, Literal.of("москва"));
+        assertEvaluate("name like 'élan'", false, Literal.of("ÉLAN"));
+        assertEvaluate("name not like 'müller'", true, Literal.of("MÜLLER"));
+
+        // Non-literal pattern
+        assertEvaluate("name like timezone", true, Literal.of("Москва"), Literal.of("Моск_а"));
+        assertEvaluate("name like timezone", false, Literal.of("МОСКВА"), Literal.of("москва"));
+    }
+
+    @Test
+    public void test_ilike_with_non_ascii_letters() {
+        // Literal value and pattern, normalized
+        assertNormalize("'MÜLLER' ilike 'müller'", isLiteral(true));
+        assertNormalize("'Москва' ilike 'москва'", isLiteral(true));
+        assertNormalize("'Élan' ilike 'élan'", isLiteral(true));
+        assertNormalize("'MÜLLER' not ilike 'müller'", isLiteral(false));
+
+        // Literal (precompiled) pattern, evaluated per row
+        assertEvaluate("name ilike 'müller'", true, Literal.of("MÜLLER"));
+        assertEvaluate("name ilike 'МОСК%'", true, Literal.of("москва"));
+        assertEvaluate("name ilike '_lan'", true, Literal.of("élan"));
+        assertEvaluate("name ilike 'élan'", true, Literal.of("ÉLAN"));
+        assertEvaluate("name not ilike 'müller'", false, Literal.of("MÜLLER"));
+
+        // Non-literal pattern
+        assertEvaluate("name ilike timezone", true, Literal.of("MÜLLER"), Literal.of("müller"));
+        assertEvaluate("name ilike timezone", true, Literal.of("МОСКВА"), Literal.of("москва"));
+        assertEvaluate("name ilike timezone", false, Literal.of("MÜLLER"), Literal.of("muller"));
+    }
 }

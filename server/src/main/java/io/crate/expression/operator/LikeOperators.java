@@ -126,7 +126,7 @@ public class LikeOperators {
 
             @Override
             public int patternFlags() {
-                return Pattern.DOTALL | Pattern.CASE_INSENSITIVE;
+                return Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL;
             }
         };
 
