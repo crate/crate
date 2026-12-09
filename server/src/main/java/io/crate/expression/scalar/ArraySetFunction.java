@@ -41,31 +41,28 @@ import io.crate.types.TypeSignature;
 public class ArraySetFunction extends Scalar<List<Object>, Object> {
 
     public static final String NAME = "array_set";
+    static final Signature SET_VALUES = Signature.builder(NAME, FunctionType.SCALAR)
+        .argumentTypes(
+            TypeSignature.ARRAY_E,
+            new ArrayType<>(DataTypes.INTEGER).getTypeSignature(),
+            TypeSignature.ARRAY_E)
+        .returnType(TypeSignature.ARRAY_E)
+        .typeVariableConstraints(TypeVariableConstraint.E)
+        .features(Feature.DETERMINISTIC, Feature.STRICTNULL)
+        .build();
+    static final Signature SET_SINGLE_VALUE = Signature.builder(NAME, FunctionType.SCALAR)
+        .argumentTypes(
+                TypeSignature.ARRAY_E,
+                DataTypes.INTEGER.getTypeSignature(),
+                TypeSignature.E)
+        .returnType(TypeSignature.ARRAY_E)
+        .typeVariableConstraints(TypeVariableConstraint.E)
+        .features(Feature.DETERMINISTIC, Feature.STRICTNULL)
+        .build();
 
     public static void register(Functions.Builder module) {
-        TypeSignature arrayESignature = TypeSignature.ARRAY_E;
-        module.add(
-                Signature.builder(NAME, FunctionType.SCALAR)
-                        .argumentTypes(arrayESignature,
-                                new ArrayType<>(DataTypes.INTEGER).getTypeSignature(),
-                                arrayESignature)
-                        .returnType(arrayESignature)
-                        .typeVariableConstraints(TypeVariableConstraint.E)
-                        .features(Feature.DETERMINISTIC, Feature.STRICTNULL)
-                        .build(),
-                ArraySetFunction::new
-        );
-        module.add(
-                Signature.builder(NAME, FunctionType.SCALAR)
-                        .argumentTypes(arrayESignature,
-                                DataTypes.INTEGER.getTypeSignature(),
-                                TypeSignature.E)
-                        .returnType(arrayESignature)
-                        .typeVariableConstraints(TypeVariableConstraint.E)
-                        .features(Feature.DETERMINISTIC, Feature.STRICTNULL)
-                        .build(),
-                SingleArraySetFunction::new
-        );
+        module.add(SET_VALUES, ArraySetFunction::new);
+        module.add(SET_SINGLE_VALUE, SingleArraySetFunction::new);
     }
 
     public ArraySetFunction(Signature signature, BoundSignature boundSignature) {
@@ -132,9 +129,10 @@ public class ArraySetFunction extends Scalar<List<Object>, Object> {
             if (index == null) {
                 return null;
             }
+            List<Object> result = new ArrayList<>(array);
             Object newValue = args[2].value();
-            setElement(array, index, newValue);
-            return array;
+            setElement(result, index, newValue);
+            return result;
         }
     }
 }
