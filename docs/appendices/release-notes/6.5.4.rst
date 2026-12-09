@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue that allowed to update a clustered by value if it was an object
+  and the child was updated.
+  Note that in 6.6.0 clustering by full objects will be disallowed.
+
 - Fixed an issue that caused :ref:`ILIKE <sql_dql_like>` to work correctly, by
   ignoring the case of non-ASCII letters, e.g. ``'MÜLLER' ILIKE 'müller'``, only
   in the ``WHERE`` clause on indexed ``TEXT`` columns, but not in the
