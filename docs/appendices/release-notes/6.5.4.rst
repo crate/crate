@@ -46,4 +46,12 @@ series.
 Fixes
 =====
 
-None
+- Fixed an issue that caused :ref:`ILIKE <sql_dql_like>` to work correctly, by
+  ignoring the case of non-ASCII letters, e.g. ``'MÜLLER' ILIKE 'müller'``, only
+  in the ``WHERE`` clause on indexed ``TEXT`` columns, but not in the
+  ``SELECT``, e.g.::
+
+      SELECT name ILIKE 'müller' FROM t WHERE name ILIKE 'müller';
+
+  returned rows where ``name`` was ``MÜLLER``, but with ``false`` for the
+  ``ILIKE`` expression in the select list.
