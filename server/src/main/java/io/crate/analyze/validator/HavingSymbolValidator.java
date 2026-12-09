@@ -25,6 +25,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import io.crate.analyze.where.WhereClauseValidator;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.ScopedSymbol;
 import io.crate.expression.symbol.Symbol;
@@ -40,6 +41,7 @@ public class HavingSymbolValidator {
     private static final InnerValidator INNER_VALIDATOR = new InnerValidator();
 
     public static void validate(Symbol symbol, @Nullable List<Symbol> groupBySymbols) throws IllegalArgumentException {
+        WhereClauseValidator.ensureBoolean(symbol);
         symbol.accept(INNER_VALIDATOR, new HavingContext(groupBySymbols));
     }
 
