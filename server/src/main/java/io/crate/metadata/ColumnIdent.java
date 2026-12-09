@@ -252,6 +252,19 @@ public abstract sealed class ColumnIdent
         return path == null || path.isEmpty() ? new Col0(name) : new ColN(name, path);
     }
 
+    /// Returns true if the column is contained in the columns.
+    ///
+    /// Opposed to List.contains this considers column hierarchy and will return true
+    /// if columns is something like `[o['x']]` and column is `o`.
+    public static boolean contains(Iterable<ColumnIdent> columns, ColumnIdent column) {
+        for (var col : columns) {
+            if (column.equals(col) || col.isChildOf(column)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Creates ColumnIdent for parent and validates + adds given child name to
      * existing path.
