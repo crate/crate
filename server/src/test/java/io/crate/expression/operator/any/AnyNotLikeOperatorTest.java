@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.Test;
 
 import io.crate.expression.scalar.ScalarTestCase;
+import io.crate.expression.symbol.Literal;
 
 public class AnyNotLikeOperatorTest extends ScalarTestCase {
 
@@ -140,5 +141,12 @@ public class AnyNotLikeOperatorTest extends ScalarTestCase {
     @Test
     public void test_only_rhs_arg_can_be_pattern() {
         assertEvaluate("'a%' not like any(['a__'])", true);
+    }
+
+    @Test
+    public void test_any_not_ilike_with_non_ascii_letters() {
+        assertNormalize("'MÜLLER' not ilike any (['müller'])", isLiteral(false));
+        assertEvaluate("'Москва' not ilike any (['МОСКВА'])", false);
+        assertEvaluate("name not ilike any (['élan'])", false, Literal.of("ÉLAN"));
     }
 }
