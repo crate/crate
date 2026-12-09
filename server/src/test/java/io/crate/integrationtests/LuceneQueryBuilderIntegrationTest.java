@@ -470,4 +470,56 @@ public class LuceneQueryBuilderIntegrationTest extends IntegTestCase {
             .as("query doesn't match")
             .hasRowCount(0L);
     }
+
+    @Test
+    public void test_is_distinct_from_on_object_with_array_child() {
+        execute("create table t (id int, obj object as (a array(integer), b integer)) " +
+                "clustered into 1 shards with (number_of_replicas = 0)");
+        execute("insert into t (id, obj) values " +
+                "(1, {a=[1, 2], b=1}), " +
+                "(2, {a=[1, 3], b=1}), " +
+                "(3, {a=[2, 1], b=1}), " +
+                "(4, {a=[1, 1, 2], b=1}), " +
+                "(5, {a=[1, 2, null], b=1}), " +
+                "(6, {a=[], b=1}), " +
+                "(7, {a=null, b=1})");
+        execute("refresh table t");
+
+        assertThat(execute("select id from t " +
+                           "where obj is distinct from {a=[1, 2], b=1} " +
+                           "order by id"))
+            .hasRows("2", "3", "4", "5", "6", "7");
+    }
+
+    @Test
+    public void test_is_distinct_from_on_object_with_multidimensional_array_child() {
+        execute("create table t (id int, obj object as (a array(array(integer)))) " +
+                "clustered into 1 shards with (number_of_replicas = 0)");
+        execute("insert into t (id, obj) values " +
+                "(1, {a=[[1], [2]]}), " +
+                "(2, {a=[[1, 2]]}), " +
+                "(3, {a=[[2], [1]]})");
+        execute("refresh table t");
+
+        assertThat(execute("select id from t " +
+                           "where obj is distinct from {a=[[1], [2]]} " +
+                           "order by id"))
+            .hasRows("2", "3");
+    }
+
+    @Test
+    public void test_is_distinct_from_on_array_of_objects() {
+        execute("create table t (id int, arr array(object as (x integer))) " +
+                "clustered into 1 shards with (number_of_replicas = 0)");
+        execute("insert into t (id, arr) values " +
+                "(1, [{x=1}]), " +
+                "(2, [{x=2}]), " +
+                "(3, [{x=1}, null])");
+        execute("refresh table t");
+
+        assertThat(execute("select id from t " +
+                           "where arr is distinct from [{x=1}] " +
+                           "order by id"))
+            .hasRows("2", "3");
+    }
 }

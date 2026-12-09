@@ -284,7 +284,7 @@ public class DistinctFromTest extends ScalarTestCase {
     }
 
     @Test
-    public void test_is_distinct_on_array_uses_array_term_query() throws Exception {
+    public void test_is_distinct_on_array_uses_generic_filter() throws Exception {
         QueryTester.Builder builder = new QueryTester.Builder(
             THREAD_POOL,
             clusterService,
@@ -292,14 +292,16 @@ public class DistinctFromTest extends ScalarTestCase {
             "create table tbl (arr array(integer))");
         builder.indexValue("arr", List.of());
         builder.indexValue("arr", List.of(1, 2));
+        builder.indexValue("arr", List.of(1, 3));
+        builder.indexValue("arr", List.of(2, 1));
         builder.indexValue("arr", null);
         try (QueryTester tester = builder.build()) {
-            Query query = tester.toQuery("arr IS DISTINCT FROM [1]");
+            Query query = tester.toQuery("arr IS DISTINCT FROM [1, 2]");
             assertThat(query)
-                .hasToString("-arr:{1} +(arr IS DISTINCT FROM [1])");
+                .hasToString("(arr IS DISTINCT FROM [1, 2])");
 
             assertThat(tester.runQuery("arr", "arr IS DISTINCT FROM [1, 2]")).containsExactly(
-                List.of(), null
+                List.of(), List.of(1, 3), List.of(2, 1), null
             );
         }
     }
