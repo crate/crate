@@ -53,6 +53,10 @@ Fixes
 - Fixed an issue that caused ``IS DISTINCT FROM`` filters on object columns to
   miss rows if only some sub-columns are different.
 
+- Fixed an issue that caused ``IS DISTINCT FROM`` filters on arrays to miss
+  rows if the arrays had partially overlapping values or contained the same
+  values in a different order.
+
 - Fixed an issue that caused :ref:`ILIKE <sql_dql_like>` to work correctly, by
   ignoring the case of non-ASCII letters, e.g. ``'MÜLLER' ILIKE 'müller'``, only
   in the ``WHERE`` clause on indexed ``TEXT`` columns, but not in the
