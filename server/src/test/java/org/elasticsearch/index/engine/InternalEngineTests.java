@@ -21,7 +21,6 @@ package org.elasticsearch.index.engine;
 
 import static io.crate.testing.Asserts.assertThat;
 import static java.util.Collections.shuffle;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.elasticsearch.index.engine.Engine.Operation.Origin.LOCAL_RESET;
@@ -5808,7 +5807,9 @@ public class InternalEngineTests extends EngineTestCase {
     }
 
     @Test
-    public void test_deletes_are_throttled() throws Exception {
+    public void test_deletes_are_throttled_and_tombstones_are_pruned() throws Exception {
+        // EngineTestCase may randomly disable gc deletes; pruning needs it enabled.
+        engine.config().setEnableGcDeletes(true);
         Engine.Delete delete = spy(new Engine.Delete("1", newUid("1"), 1));
         doAnswer(invocation -> {
             try {
@@ -5821,7 +5822,30 @@ public class InternalEngineTests extends EngineTestCase {
         engine.activateThrottling();
         engine.delete(delete);
         assertThat(engine.throttleLockIsHeldByCurrentThread()).isFalse();
+        // Throttled delete does index refresh.
+        // Refresh prunes tombstones ignoring age (if throttling activated)
+        engine.refresh("test");
+        assertThat(tombstonesInVersionMap(engine)).isEmpty();
         engine.deactivateThrottling();
+    }
+
+    @Test
+    public void test_delete_throttling_accounts_for_tombstones() throws Exception {
+        int numDocs = 100;
+        for (int i = 0; i < numDocs; i++) {
+            engine.index(indexForDoc(createParsedDoc(Integer.toString(i))));
+        }
+        engine.refresh("test");
+        for (int i = 0; i < numDocs; i++) {
+            String id = Integer.toString(i);
+            engine.delete(new Engine.Delete(id, newUid(id), primaryTerm.get()));
+        }
+        // Frees the IndexWriter buffer and the `current` version map, but not the tombstones.
+        engine.refresh("test");
+        long tombstonesMemory = engine.getIndexBufferRAMBytesUsed();
+        assertThat(tombstonesMemory).isGreaterThan(0);
+        // After refresh we have only tombstones, and next refresh won't free anything.
+        assertThat(engine.getIndexBufferRAMBytesUsedForRefresh()).isEqualTo(0);
     }
 
     @Test

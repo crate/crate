@@ -1670,9 +1670,22 @@ public class InternalEngine extends Engine {
         // TODO: maybe we should just put a scheduled job in threadPool?
         // We check for pruning in each delete request, but we also prune here e.g. in case a delete burst comes in and then no more deletes
         // for a long time:
-        maybePruneDeletes();
+        if (throttle.isThrottled()) {
+            pruneTombstonesIgnoringAge();
+        } else {
+            maybePruneDeletes();
+        }
         mergeScheduler.refreshConfig();
         return refreshed;
+    }
+
+    private void pruneTombstonesIgnoringAge() {
+        if (engineConfig.isEnableGcDeletes()) {
+            // Using Long.MAX_VALUE as maxTimestampToPrune
+            // to ensure that canRemoveTombstone will only check hard conditions.
+            versionMap.pruneTombstones(Long.MAX_VALUE, localCheckpointTracker.getProcessedCheckpoint());
+            lastDeleteVersionPruneTimeMSec = engineConfig.getThreadPool().relativeTimeInMillis();
+        }
     }
 
     @Override
@@ -2046,6 +2059,15 @@ public class InternalEngine extends Engine {
 
     @Override
     public long getIndexBufferRAMBytesUsed() {
+        // We don't guard w/ readLock here, so we could throw AlreadyClosedException
+        // We throttle deletes since https://github.com/crate/crate/pull/13765/.
+        // We must use versionMap.ramBytesUsed() as it accounts for tombstones
+        // that can occupy a lot of RAM during bulk DELETE (and they are not cleared during refresh).
+        return indexWriter.ramBytesUsed() + versionMap.ramBytesUsed();
+    }
+
+    @Override
+    public long getIndexBufferRAMBytesUsedForRefresh() {
         // We don't guard w/ readLock here, so we could throw AlreadyClosedException
         return indexWriter.ramBytesUsed() + versionMap.ramBytesUsedForRefresh();
     }

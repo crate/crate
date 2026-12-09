@@ -334,6 +334,11 @@ public class ReadOnlyEngine extends Engine {
     }
 
     @Override
+    public long getIndexBufferRAMBytesUsedForRefresh() {
+        return 0;
+    }
+
+    @Override
     public List<Segment> segments() {
         return Arrays.asList(getSegmentInfo(lastCommittedSegmentInfos));
     }
