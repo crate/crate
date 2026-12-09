@@ -31,7 +31,11 @@ import java.util.Map;
 
 import org.junit.Test;
 
+import io.crate.data.Input;
 import io.crate.exceptions.ConversionException;
+import io.crate.expression.symbol.Literal;
+import io.crate.metadata.Scalar;
+import io.crate.types.DataTypes;
 
 public class ArraySetFunctionTest extends ScalarTestCase {
 
@@ -48,6 +52,24 @@ public class ArraySetFunctionTest extends ScalarTestCase {
     @Test
     public void test_long_indexes_that_fit_into_integer() {
         assertEvaluate("array_set([1,2,3], [3::long], [-1])", List.of(1, 2, -1));
+    }
+
+    @Test
+    @SuppressWarnings ({"rawtypes", "unchecked"})
+    public void test_array_set_does_not_mutate_input_value() throws Exception {
+        Scalar<?, ?> scalar = (Scalar<?, ?>) sqlExpressions.nodeCtx.functions().getQualified(
+            ArraySetFunction.SET_SINGLE_VALUE,
+            List.of(DataTypes.INTEGER_ARRAY, DataTypes.INTEGER, DataTypes.INTEGER),
+            DataTypes.INTEGER_ARRAY
+        );
+        ArrayList<Integer> values = new ArrayList<>();
+        values.add(10);
+        values.add(20);
+        Input<List<Integer>> input = () -> values;
+        Input[] inputs = new Input[] { input, Literal.of(1), Literal.of(30) };
+        Object result = scalar.evaluate(txnCtx, sqlExpressions.nodeCtx, inputs);
+        assertThat((List<Object>) result).containsExactly(30, 20);
+        assertThat(values).containsExactly(10, 20);
     }
 
     @Test
