@@ -119,15 +119,15 @@ public class AlterTableDropColumnAnalyzer {
                 throw new UnsupportedOperationException("Dropping INDEX column '" + colToDrop.fqn() + "' is not supported");
             }
 
-            if (tableInfo.primaryKey().contains(colToDrop)) {
+            if (ColumnIdent.contains(tableInfo.primaryKey(), colToDrop)) {
                 throw new UnsupportedOperationException("Dropping column: " + colToDrop.sqlFqn() + " which " +
                                                         "is part of the PRIMARY KEY is not allowed");
             }
-            if (tableInfo.clusteredBy().equals(colToDrop)) {
+            if (tableInfo.clusteredBy().equals(colToDrop) || tableInfo.clusteredBy().isChildOf(colToDrop)) {
                 throw new UnsupportedOperationException("Dropping column: " + colToDrop.sqlFqn() + " which " +
                                                         "is used in 'CLUSTERED BY' is not allowed");
             }
-            if (tableInfo.isPartitioned() && tableInfo.partitionedBy().contains(colToDrop)) {
+            if (ColumnIdent.contains(tableInfo.partitionedBy(), colToDrop)) {
                 throw new UnsupportedOperationException("Dropping column: " + colToDrop.sqlFqn() + " which " +
                                                         "is part of the 'PARTITIONED BY' columns is not allowed");
             }

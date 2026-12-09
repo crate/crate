@@ -236,6 +236,14 @@ public class AlterTableDropColumnAnalyzerTest extends CrateDummyClusterServiceUn
         assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o['oo']['ooa']"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("Dropping column: o['oo']['ooa'] which is used in 'CLUSTERED BY' is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o['oo']"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o['oo'] which is used in 'CLUSTERED BY' is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o which is used in 'CLUSTERED BY' is not allowed");
     }
 
     @Test
@@ -267,6 +275,10 @@ public class AlterTableDropColumnAnalyzerTest extends CrateDummyClusterServiceUn
         assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o['oo']['ooa']"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("Dropping column: o['oo']['ooa'] which is part of the 'PARTITIONED BY' columns is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o which is part of the 'PARTITIONED BY' columns is not allowed");
     }
 
     @Test
@@ -286,6 +298,10 @@ public class AlterTableDropColumnAnalyzerTest extends CrateDummyClusterServiceUn
         assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o['oo']['ooa']"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("Dropping column: o['oo']['ooa'] which is part of the PRIMARY KEY is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP COLUMN o"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o which is part of the PRIMARY KEY is not allowed");
     }
 
     @Test
