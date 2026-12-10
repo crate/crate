@@ -21,17 +21,71 @@
 
 package io.crate.types;
 
-import org.openjdk.jmh.annotations.Benchmark;
-import org.openjdk.jmh.annotations.Scope;
-import org.openjdk.jmh.annotations.State;
+import java.util.concurrent.TimeUnit;
 
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Param;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.Warmup;
+
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.NANOSECONDS)
 @State(value = Scope.Benchmark)
+@Warmup(iterations = 2, time = 1)
+@Measurement(iterations = 3, time = 2)
+@Fork(1)
 public class StringTypeTest {
 
     boolean value = true;
 
+    @Param({"ascii", "bmp", "supplementary", "mixed"})
+    String input;
+
+    String left;
+    String right;
+
+    @Setup
+    public void setup() {
+        switch (input) {
+            case "ascii" -> {
+                left = "abcdefghijklmnopqrstuvwxyz012345A";
+                right = "abcdefghijklmnopqrstuvwxyz012345B";
+            }
+            case "bmp" -> {
+                left = "abcdefghijklmnopqrstuvwxyz012345Ａ";
+                right = "abcdefghijklmnopqrstuvwxyz012345Ｂ";
+            }
+            case "supplementary" -> {
+                left = "abcdefghijklmnopqrstuvwxyz012345😀";
+                right = "abcdefghijklmnopqrstuvwxyz012345😁";
+            }
+            case "mixed" -> {
+                left = "abcdefghijklmnopqrstuvwxyz012345Ａ";
+                right = "abcdefghijklmnopqrstuvwxyz012345😀";
+            }
+            default -> throw new IllegalArgumentException(input);
+        }
+    }
+
     @Benchmark
     public String booleanConversion() throws Exception {
         return StringType.INSTANCE.implicitCast(value);
+    }
+
+    @Benchmark
+    public int stringCompareTo() {
+        return left.compareTo(right);
+    }
+
+    @Benchmark
+    public int codePointOrder() {
+        return StringType.INSTANCE.compare(left, right);
     }
 }
