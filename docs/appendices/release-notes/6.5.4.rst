@@ -69,3 +69,6 @@ Fixes
 
 - Fixed an issue that caused filtering on a partitioned by column as part of a
   ``_doc[...]`` expression to result in a ``NullPointerException``.
+
+- Fixed a race condition that could cause Logical Replication to stop when new
+  partitions with new columns were created on a published table.
