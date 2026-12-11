@@ -161,6 +161,13 @@
         </dependency>
         <dependency>
             <groupId>io.crate</groupId>
+            <artifactId>logical-replication</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>io.crate</groupId>
             <artifactId>crate-copy-s3</artifactId>
             <version>${project.version}</version>
             <scope>runtime</scope>

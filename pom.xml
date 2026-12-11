@@ -401,6 +401,7 @@
         <module>plugins/es-repository-azure</module>
         <module>plugins/repository-gcs</module>
         <module>plugins/dns-discovery</module>
+        <module>plugins/logical-replication</module>
         <module>plugins/cr8-copy-s3</module>
         <module>plugins/crate-copy-azure</module>
         <module>extensions/functions</module>

@@ -108,6 +108,10 @@
       <source>../plugins/dns-discovery/src/main/resources/plugin-descriptor.properties</source>
       <outputDirectory>plugins/dns-discovery</outputDirectory>
     </file>
+    <file>
+      <source>../plugins/logical-replication/src/main/resources/plugin-descriptor.properties</source>
+      <outputDirectory>plugins/logical-replication</outputDirectory>
+    </file>
   </files>
   <dependencySets>
     <dependencySet>
@@ -133,6 +137,7 @@
         <exclude>io.crate:es-repository-azure</exclude>
         <exclude>io.crate:repository-gcs</exclude>
         <exclude>io.crate:dns-discovery</exclude>
+        <exclude>io.crate:logical-replication</exclude>
 
         <!-- native lib is copied flat into lib/ instead, see opendal-native fileSet above -->
         <exclude>org.apache.opendal:opendal:jar:${os.classifier}</exclude>
@@ -250,6 +255,17 @@
         <includeDependencies>true</includeDependencies>
         <unpack>false</unpack>
         <outputDirectory>plugins/dns-discovery</outputDirectory>
+      </binaries>
+    </moduleSet>
+    <moduleSet>
+      <useAllReactorProjects>true</useAllReactorProjects>
+      <includes>
+        <include>io.crate:logical-replication</include>
+      </includes>
+      <binaries>
+        <includeDependencies>false</includeDependencies>
+        <unpack>false</unpack>
+        <outputDirectory>plugins/logical-replication</outputDirectory>
       </binaries>
     </moduleSet>
     <moduleSet>
