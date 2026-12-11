@@ -3850,22 +3850,28 @@ skipped and ``NULL`` leaf elements within arrays are preserved.
 -------------------------
 
 The ``null_or_empty(array)`` function returns a Boolean indicating if an array
-is ``NULL`` or empty (``[]``).
+is ``NULL``, empty (``[]``), or its elements are all ``NULL`` or empty.
 
 This can serve as a faster alternative to ``IS NULL`` if matching on empty
-array is acceptable. It makes better use of indices.
+array, or an array with all empty or null elements is acceptable.
+It makes better use of indices.
 
 ::
 
-    cr> SELECT null_or_empty([]) w,
-    ...        null_or_empty([[]]) x,
-    ...        null_or_empty(NULL) y,
-    ...        null_or_empty([1]) z;
-    +------+-------+------+-------+
-    | w    | x     | y    | z     |
-    +------+-------+------+-------+
-    | TRUE | FALSE | TRUE | FALSE |
-    +------+-------+------+-------+
+    cr> SELECT null_or_empty([]) a,
+    ...        null_or_empty([[]]) b,
+    ...        null_or_empty(NULL) c,
+    ...        null_or_empty([1]) d,
+    ...        null_or_empty([NULL]) e,
+    ...        null_or_empty([NULL, []]) f,
+    ...        null_or_empty([NULL, [], [1]]) g,
+    ...        null_or_empty([[NULL]]) h,
+    ...        [] IS NULL i;
+    +------+------+------+-------+------+------+-------+------+-------+
+    | a    | b    | c    | d     | e    | f    | g     | h    | i     |
+    +------+------+------+-------+------+------+-------+------+-------+
+    | TRUE | TRUE | TRUE | FALSE | TRUE | TRUE | FALSE | TRUE | FALSE |
+    +------+------+------+-------+------+------+-------+------+-------+
     SELECT 1 row in set (... sec)
 
 

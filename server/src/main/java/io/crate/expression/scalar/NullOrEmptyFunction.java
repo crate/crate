@@ -91,7 +91,7 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
             return map.values().stream().allMatch(NullOrEmptyFunction::isNullOrEmpty);
         }
         if (value instanceof Collection<?> collection) {
-            return collection.isEmpty();
+            return collection.stream().allMatch(NullOrEmptyFunction::isNullOrEmpty);
         }
         return value == null;
     }

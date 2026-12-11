@@ -97,6 +97,7 @@ public class NullOrEmptyFunctionTest extends ScalarTestCase {
     @Test
     public void test_null_or_empty_on_object_with_nested_array() throws Exception {
         assertEvaluate("null_or_empty({a = []})", true);
+        assertEvaluate("null_or_empty({a = [null]})", true);
 
         QueryTester.Builder builder = new QueryTester.Builder(
             THREAD_POOL,
@@ -162,20 +163,24 @@ public class NullOrEmptyFunctionTest extends ScalarTestCase {
             () -> ++nextOid
         );
 
-
         Map<String, Object> mapAllNullOrEmpty = MapBuilder.<String, Object>newMapBuilder()
             .put("x", List.of())
             .put("y", null)
             .map();
-        builder.indexValues("obj", new Object[] { null, Map.of(), Map.of("x", List.of(1), "y", 1), Map.of("x", List.of(), "y", 1), mapAllNullOrEmpty});
+
+        Map<String, Object> mapNullAndArrayWithNull = MapBuilder.<String, Object>newMapBuilder()
+            .put("x", Arrays.asList((Object) null))
+            .put("y", null)
+            .map();
+        builder.indexValues("obj", new Object[] { null, Map.of(), Map.of("x", List.of(1), "y", 1), Map.of("x", List.of(), "y", 1), mapAllNullOrEmpty, mapNullAndArrayWithNull});
         try (var queryTester = builder.build()) {
             assertThat(queryTester.toQuery("null_or_empty(obj)").toString()).isEqualTo("null_or_empty(obj)");
             List<Object> results = queryTester.runQuery("obj", "null_or_empty(obj)");
-            assertThat(results).containsExactlyInAnyOrder(null, Map.of(), mapAllNullOrEmpty);
+            assertThat(results).containsExactlyInAnyOrder(null, Map.of(), mapAllNullOrEmpty, mapNullAndArrayWithNull);
 
             assertThat(queryTester.toQuery("null_or_empty(obj['x'])").toString()).isEqualTo("null_or_empty(obj['x'])");
             results = queryTester.runQuery("obj", "null_or_empty(obj['x'])");
-            assertThat(results).containsExactlyInAnyOrder(null, Map.of(), Map.of("x", List.of(), "y", 1), mapAllNullOrEmpty);
+            assertThat(results).containsExactlyInAnyOrder(null, Map.of(), Map.of("x", List.of(), "y", 1), mapAllNullOrEmpty, mapNullAndArrayWithNull);
 
             results = queryTester.runQuery("obj", "not null_or_empty(obj)");
             assertThat(results).containsExactlyInAnyOrder(Map.of("x", List.of(1), "y", 1), Map.of("x", List.of(), "y", 1));
@@ -274,6 +279,7 @@ public class NullOrEmptyFunctionTest extends ScalarTestCase {
         assertEvaluate("null_or_empty(null::text[])", true);
         assertEvaluate("null_or_empty(['foo', 'bar'])", false);
         assertEvaluate("null_or_empty([])", true);
+        assertEvaluate("null_or_empty([null])", true);
 
         QueryTester.Builder builder = new QueryTester.Builder(
             THREAD_POOL,
@@ -281,15 +287,37 @@ public class NullOrEmptyFunctionTest extends ScalarTestCase {
             Version.CURRENT,
             "create table tbl (arr integer[])"
         );
-        builder.indexValues("arr", new Object[] { null, List.of(), List.of(1, 2, 3) });
+        builder.indexValues("arr", new Object[] { null, List.of(), List.of(1, 2, 3), Arrays.asList((Object) null), Arrays.asList((Object) null, 1) });
         try (var queryTester = builder.build()) {
             assertThat(queryTester.toQuery("null_or_empty(arr)").toString())
                 .isEqualTo("+*:* -FieldExistsQuery [field=arr]");
             List<Object> results = queryTester.runQuery("arr", "null_or_empty(arr)");
-            assertThat(results).containsExactlyInAnyOrder(null, List.of());
+            assertThat(results).containsExactlyInAnyOrder(null, List.of(), Arrays.asList((Object) null));
 
             results = queryTester.runQuery("arr", "not null_or_empty(arr)");
-            assertThat(results).containsExactlyInAnyOrder(List.of(1, 2, 3));
+            assertThat(results).containsExactlyInAnyOrder(List.of(1, 2, 3), Arrays.asList((Object) null, 1));
+        }
+    }
+
+    @Test
+    public void test_null_or_empty_on_nested_array() throws Exception {
+        assertEvaluate("null_or_empty([[null]])", true);
+
+        QueryTester.Builder builder = new QueryTester.Builder(
+            THREAD_POOL,
+            clusterService,
+            Version.CURRENT,
+            "create table tbl (arr integer[][])"
+        );
+        builder.indexValues("arr", new Object[] { null, List.of(), List.of(List.of(1, 2, 3)), List.of(Arrays.asList((Object) null)), List.of(Arrays.asList((Object) null, 1)) });
+        try (var queryTester = builder.build()) {
+            assertThat(queryTester.toQuery("null_or_empty(arr)").toString())
+                .isEqualTo("+*:* -FieldExistsQuery [field=arr]");
+            List<Object> results = queryTester.runQuery("arr", "null_or_empty(arr)");
+            assertThat(results).containsExactlyInAnyOrder(null, List.of(), List.of(Arrays.asList((Object) null)));
+
+            results = queryTester.runQuery("arr", "not null_or_empty(arr)");
+            assertThat(results).containsExactlyInAnyOrder(List.of(List.of(1, 2, 3)), List.of(Arrays.asList((Object) null, 1)));
         }
     }
 }
