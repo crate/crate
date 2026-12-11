@@ -67,3 +67,5 @@ target/
 pom.xml.versionsBackup
 
 .jqwik-database
+
+AGENTS.local.md
