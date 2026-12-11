@@ -21,7 +21,10 @@
 
 package io.crate.expression.scalar;
 
+import static io.crate.lucene.LuceneQueryBuilder.genericFunctionFilter;
+
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Map;
 
 import org.apache.lucene.search.BooleanClause.Occur;
@@ -44,6 +47,7 @@ import io.crate.metadata.TransactionContext;
 import io.crate.metadata.functions.BoundSignature;
 import io.crate.metadata.functions.Signature;
 import io.crate.metadata.functions.Signature.Feature;
+import io.crate.sql.tree.ColumnPolicy;
 import io.crate.metadata.functions.TypeVariableConstraint;
 import io.crate.types.ArrayType;
 import io.crate.types.DataType;
@@ -52,16 +56,14 @@ import io.crate.types.ObjectType;
 import io.crate.types.TypeSignature;
 
 public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
-
-    public static void register(Functions.Builder module) {
-        module.add(
-            Signature.builder("null_or_empty", FunctionType.SCALAR)
+    public static final Signature OBJECT_SIGNATURE = Signature.builder("null_or_empty", FunctionType.SCALAR)
                 .argumentTypes(DataTypes.UNTYPED_OBJECT.getTypeSignature())
                 .returnType(DataTypes.BOOLEAN.getTypeSignature())
                 .features(Feature.DETERMINISTIC, Feature.NOTNULL)
-                .build(),
-            NullOrEmptyFunction::new
-        );
+                .build();
+
+    public static void register(Functions.Builder module) {
+        module.add(OBJECT_SIGNATURE, NullOrEmptyFunction::new);
         module.add(
             Signature.builder("null_or_empty", FunctionType.SCALAR)
                 .argumentTypes(TypeSignature.ARRAY_E)
@@ -81,12 +83,15 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
     @Override
     @SafeVarargs
     public final Boolean evaluate(TransactionContext txnCtx, NodeContext nodeContext, Input<Object>... args) {
-        Object value = args[0].value();
+        return isNullOrEmpty(args[0].value());
+    }
+
+    private static boolean isNullOrEmpty(Object value) {
         if (value instanceof Map<?, ?> map) {
-            return map.isEmpty();
+            return map.values().stream().allMatch(NullOrEmptyFunction::isNullOrEmpty);
         }
         if (value instanceof Collection<?> collection) {
-            return collection.isEmpty();
+            return collection.stream().allMatch(NullOrEmptyFunction::isNullOrEmpty);
         }
         return value == null;
     }
@@ -99,7 +104,7 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
             return null;
         }
         DataType<?> valueType = ref.valueType();
-        if (valueType instanceof ObjectType objectType) {
+        if (valueType instanceof ObjectType objectType && !objectType.columnPolicy().equals(ColumnPolicy.IGNORED)) {
             if (objectType.innerTypes().isEmpty()) {
                 return null;
             }
@@ -111,16 +116,37 @@ public final class NullOrEmptyFunction extends Scalar<Boolean, Object> {
                 if (childRef == null) {
                     return null;
                 }
-                Query refExistsQuery = IsNullPredicate.refExistsQuery(childRef, context);
-                if (refExistsQuery == null) {
-                    return null;
+                if (childRef.valueType() instanceof ArrayType<?>) {
+                    if (childRef.hasDocValues()) {
+                        // We don't use the Query from IsNullPredicate.refExistsQuery for the ArrayType
+                        // because that handles a case like {x=[], y=null} differently than what we need for `null_or_empty`.
+                        // IsNullPredicate treats empty arrays as not null (i.e. `[] IS NULL` is False).
+                        // We want this to be True in `null_or_empty`
+                        booleanQuery.add(new FieldExistsQuery(childRef.storageIdent()), Occur.SHOULD);
+                    } else {
+                        return null;
+                    }
+                } else {
+                    Query refExistsQuery = IsNullPredicate.refExistsQuery(childRef, context, NullOrEmptyFunction::nullOrEmptyFuncToQuery);
+                    if (refExistsQuery == null) {
+                        return null;
+                    }
+                    booleanQuery.add(refExistsQuery, Occur.SHOULD);
                 }
-                booleanQuery.add(refExistsQuery, Occur.SHOULD);
             }
             return Queries.not(booleanQuery.build());
         } else if (valueType instanceof ArrayType<?> && ref.hasDocValues()) {
             return Queries.not(new FieldExistsQuery(ref.storageIdent()));
         }
         return null;
+    }
+
+    static Query nullOrEmptyFuncToQuery(Symbol arg, Context context) {
+        Function nullOrEmptyFunction = new Function(
+            NullOrEmptyFunction.OBJECT_SIGNATURE,
+            Collections.singletonList(arg),
+            DataTypes.BOOLEAN
+        );
+        return genericFunctionFilter(nullOrEmptyFunction, context);
     }
 }

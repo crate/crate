@@ -26,6 +26,7 @@ import static io.crate.lucene.LuceneQueryBuilder.genericFunctionFilter;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiFunction;
 
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause.Occur;
@@ -123,9 +124,24 @@ public class IsNullPredicate<T> extends Scalar<Boolean, T> {
         return refExistsQuery == null ? null : Queries.not(refExistsQuery);
     }
 
-
     @Nullable
     public static Query refExistsQuery(Reference ref, Context context) {
+        return refExistsQuery(ref, context, IsNullPredicate::isNullFuncToQuery);
+    }
+
+    /*
+     * @param objectGenericFunctionFilter provide a generic function filter that is used to determine if
+     *                                    the ObjectType under examination is null. This is necessary to account
+     *                                    how Lucene views null or empty objects.
+     *                                    For example, Even if a child columns exist, an object can have empty values. Example:
+     *                                      CREATE TABLE t (obj OBJECT as (x int));
+     *                                      INSERT INTO t (obj) VALUES ({});
+     *
+     *                                    The generic function filter then provides the logic to determine if this predicate matches
+     *                                    or not. For example, it determines if empty is the same as null
+    */
+    @Nullable
+    public static Query refExistsQuery(Reference ref, Context context, BiFunction<Symbol, Context, Query> objectGenericFunctionFilter) {
         String field = ref.storageIdent();
         DataType<?> valueType = ref.valueType();
         boolean canUseFieldsExist = ref.hasDocValues() || ref.indexType() == IndexType.FULLTEXT;
@@ -139,6 +155,9 @@ public class IsNullPredicate<T> extends Scalar<Boolean, T> {
                     return new BooleanQuery.Builder()
                         .setMinimumNumberShouldMatch(1)
                         .add(new FieldExistsQuery(field), Occur.SHOULD)
+                        // Do not replace `isNullFuncToQuery` with objectGenericFunctionFilter
+                        // The way Lucene returns arrays when they are null or empty fits well
+                        // with how CrateDB defines null or empty
                         .add(Queries.not(isNullFuncToQuery(ref, context)), Occur.SHOULD)
                         .build();
                 } else {
@@ -171,7 +190,7 @@ public class IsNullPredicate<T> extends Scalar<Boolean, T> {
                     if (childRef == null) {
                         return null;
                     }
-                    Query refExistsQuery = refExistsQuery(childRef, context);
+                    Query refExistsQuery = refExistsQuery(childRef, context, objectGenericFunctionFilter);
                     if (refExistsQuery == null) {
                         return null;
                     }
@@ -181,7 +200,7 @@ public class IsNullPredicate<T> extends Scalar<Boolean, T> {
                     // Even if a child columns exist, an object can have empty values. Example:
                     //  CREATE TABLE t (obj OBJECT as (x int));
                     //  INSERT INTO t (obj) VALUES ({});
-                    .add(Queries.not(isNullFuncToQuery(ref, context)), Occur.SHOULD)
+                    .add(Queries.not(objectGenericFunctionFilter.apply(ref, context)), Occur.SHOULD)
                     .build();
             }
             if (ref.indexType() == IndexType.NONE) {

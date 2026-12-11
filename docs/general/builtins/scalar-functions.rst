@@ -3850,22 +3850,28 @@ skipped and ``NULL`` leaf elements within arrays are preserved.
 -------------------------
 
 The ``null_or_empty(array)`` function returns a Boolean indicating if an array
-is ``NULL`` or empty (``[]``).
+is ``NULL``, empty (``[]``), or its elements are all ``NULL`` or empty.
 
 This can serve as a faster alternative to ``IS NULL`` if matching on empty
-array is acceptable. It makes better use of indices.
+array, or an array with all empty or null elements is acceptable.
+It makes better use of indices.
 
 ::
 
-    cr> SELECT null_or_empty([]) w,
-    ...        null_or_empty([[]]) x,
-    ...        null_or_empty(NULL) y,
-    ...        null_or_empty([1]) z;
-    +------+-------+------+-------+
-    | w    | x     | y    | z     |
-    +------+-------+------+-------+
-    | TRUE | FALSE | TRUE | FALSE |
-    +------+-------+------+-------+
+    cr> SELECT null_or_empty([]) a,
+    ...        null_or_empty([[]]) b,
+    ...        null_or_empty(NULL) c,
+    ...        null_or_empty([1]) d,
+    ...        null_or_empty([NULL]) e,
+    ...        null_or_empty([NULL, []]) f,
+    ...        null_or_empty([NULL, [], [1]]) g,
+    ...        null_or_empty([[NULL]]) h,
+    ...        [] IS NULL i;
+    +------+------+------+-------+------+------+-------+------+-------+
+    | a    | b    | c    | d     | e    | f    | g     | h    | i     |
+    +------+------+------+-------+------+------+-------+------+-------+
+    | TRUE | TRUE | TRUE | FALSE | TRUE | TRUE | FALSE | TRUE | FALSE |
+    +------+------+------+-------+------+------+-------+------+-------+
     SELECT 1 row in set (... sec)
 
 
@@ -3956,19 +3962,31 @@ objects::
 -------------------------
 
 The ``null_or_empty(object)`` function returns a Boolean indicating if an object
-is ``NULL`` or empty (``{}``).
+is ``NULL``, empty (``{}``), or all of its keys have ``NULL``, empty (``{}``),
+, empty array (``[]``) values, or if child objects themselves return are null
+or empty. Please see the example query below.
 
 This can serve as a faster alternative to ``IS NULL`` if matching on empty
-objects is acceptable. It makes better use of indices.
+objects and objects whose keys are all ``NULL``, ``{}``, ``[]``, or contain
+null or empty child objects is acceptable. It makes better use of indices.
 
 ::
 
-    cr> SELECT null_or_empty({}) x, null_or_empty(NULL) y, null_or_empty({x=10}) z;
-    +------+------+-------+
-    | x    | y    | z     |
-    +------+------+-------+
-    | TRUE | TRUE | FALSE |
-    +------+------+-------+
+    cr> SELECT
+    ...  null_or_empty({}) a,
+    ...  null_or_empty(NULL) b,
+    ...  null_or_empty({x=10}) c,
+    ...  null_or_empty({x=null, y=null}) d,
+    ...  null_or_empty({x=1, y=null}) e,
+    ...  null_or_empty({x={y=null}}) f,
+    ...  null_or_empty({x=null}) g,
+    ...  null_or_empty({x=null, y={}, z=[]}) h,
+    ...  {x=null} IS NULL i;
+    +------+------+-------+------+-------+------+------+------+-------+
+    | a    | b    | c     | d    | e     | f    | g    | h    | i     |
+    +------+------+-------+------+-------+------+------+------+-------+
+    | TRUE | TRUE | FALSE | TRUE | FALSE | TRUE | TRUE | TRUE | FALSE |
+    +------+------+-------+------+-------+------+------+------+-------+
     SELECT 1 row in set (... sec)
 
 
