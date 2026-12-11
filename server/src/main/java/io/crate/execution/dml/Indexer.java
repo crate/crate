@@ -228,6 +228,7 @@ public class Indexer {
                     defaultExpression.accept(symbolEval, Row.EMPTY).value()
                 );
             }
+            // column is a sub-column of an OBJECT or ARRAY(OBJECT) column.
             ColumnIdent root = column.getRoot();
             int rootIdx = -1;
             for (int i = 0; i < targetColumns.size(); i++) {
@@ -244,8 +245,11 @@ public class Indexer {
                 ? fromGenerated(generated)
                 : null;
             Function<IndexItem, Object> getValue = item -> {
-                Object val = Maps.getByPath(item.insertValues()[rootIndex], column.path());
-                if (val == null) {
+                Object rootValue = item.insertValues()[rootIndex];
+                Object val = Maps.getByPath(rootValue, column.path());
+                // Only absent value gets a default/generated value.
+                // Explicitly provided sub-column used as is.
+                if (val == null && rootValue instanceof Map<?, ?> m && !Maps.pathExists(m, column.path())) {
                     Symbol defaultExpression = ref.defaultExpression();
                     if (defaultExpression != null) {
                         val = defaultExpression.accept(symbolEval, Row.EMPTY).value();

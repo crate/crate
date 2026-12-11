@@ -1990,6 +1990,58 @@ public class IndexerTest extends CrateDummyClusterServiceUnitTest {
         assertTranslogParses(doc, table);
     }
 
+    @Test
+    public void test_generated_from_default_sub_column_root_in_targets() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("""
+                CREATE TABLE tbl (
+                    o OBJECT AS (
+                        c INT DEFAULT 3,
+                        p OBJECT AS (c INT DEFAULT 3)
+                    ),
+                    g INT GENERATED ALWAYS AS o['c'],
+                    h INT GENERATED ALWAYS AS o['p']['c']
+                )
+                """);
+        DocTableInfo table = executor.resolveTableInfo("tbl");
+        Reference o = table.getReference(ColumnIdent.of("o"));
+        Indexer indexer = new Indexer(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(o),
+            null, null
+        );
+
+        // Insert ... o = {}
+        Map<String, Object> object = new HashMap<>();
+        var parsedDoc = indexer.index(item(object));
+        Map<String, Object> source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isEqualTo(3);
+
+        // Insert ... o = {"c": null}
+        object = new HashMap<>();
+        object.put("c", null);
+        parsedDoc = indexer.index(item(object));
+        source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isNull();
+
+        // Insert ... o = null
+        parsedDoc = indexer.index(item(new Object[] { null }));
+        source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isNull();
+
+        // Insert ... o = {"p": null}
+        object = new HashMap<>();
+        object.put("p", null);
+        parsedDoc = indexer.index(item(object));
+        source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isEqualTo(3);
+        assertThat(source.get("h")).isNull();
+    }
+
     public static void assertTranslogParses(ParsedDocument doc, DocTableInfo info) {
         assertTranslogParses(doc, info, Version.CURRENT);
     }
