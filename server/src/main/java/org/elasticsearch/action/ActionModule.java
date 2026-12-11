@@ -108,18 +108,6 @@ import io.crate.fdw.TransportDropServer;
 import io.crate.fdw.TransportDropUserMapping;
 import io.crate.metadata.TransportCreateSchema;
 import io.crate.metadata.TransportDropSchema;
-import io.crate.replication.logical.action.DropSubscriptionAction;
-import io.crate.replication.logical.action.GetFileChunkAction;
-import io.crate.replication.logical.action.GetStoreMetadataAction;
-import io.crate.replication.logical.action.PublicationsStateAction;
-import io.crate.replication.logical.action.ReleasePublisherResourcesAction;
-import io.crate.replication.logical.action.ReplayChangesAction;
-import io.crate.replication.logical.action.ShardChangesAction;
-import io.crate.replication.logical.action.TransportAlterPublication;
-import io.crate.replication.logical.action.TransportCreatePublication;
-import io.crate.replication.logical.action.TransportCreateSubscription;
-import io.crate.replication.logical.action.TransportDropPublication;
-import io.crate.replication.logical.action.UpdateSubscriptionAction;
 import io.crate.role.TransportAlterRole;
 import io.crate.role.TransportCreateRole;
 import io.crate.role.TransportDropRole;
@@ -194,16 +182,6 @@ public class ActionModule extends AbstractModule {
         bind(binder, TransportDropRole.ACTION, TransportDropRole.class);
         bind(binder, TransportAlterRole.ACTION, TransportAlterRole.class);
 
-        // Logical replication actions
-        bind(binder, TransportCreatePublication.ACTION, TransportCreatePublication.class);
-        bind(binder, TransportAlterPublication.ACTION, TransportAlterPublication.class);
-        bind(binder, TransportDropPublication.ACTION, TransportDropPublication.class);
-        bind(binder, TransportCreateSubscription.ACTION, TransportCreateSubscription.class);
-        bind(binder, PublicationsStateAction.INSTANCE, PublicationsStateAction.TransportAction.class);
-        bind(binder, UpdateSubscriptionAction.INSTANCE, UpdateSubscriptionAction.TransportAction.class);
-        bind(binder, DropSubscriptionAction.INSTANCE, DropSubscriptionAction.TransportAction.class);
-        bind(binder, ReleasePublisherResourcesAction.INSTANCE, ReleasePublisherResourcesAction.TransportAction.class);
-
         // FDW actions
         bind(binder, TransportCreateServer.ACTION, TransportCreateServer.class);
         bind(binder, TransportAlterServer.ACTION, TransportAlterServer.class);
@@ -242,10 +220,6 @@ public class ActionModule extends AbstractModule {
         bind(binder, RetentionLeaseActions.Add.INSTANCE, RetentionLeaseActions.Add.TransportAction.class);
         bind(binder, RetentionLeaseActions.Remove.INSTANCE, RetentionLeaseActions.Remove.TransportAction.class);
         bind(binder, RetentionLeaseActions.Renew.INSTANCE, RetentionLeaseActions.Renew.TransportAction.class);
-        bind(binder, GetFileChunkAction.INSTANCE, GetFileChunkAction.TransportAction.class);
-        bind(binder, GetStoreMetadataAction.INSTANCE, GetStoreMetadataAction.TransportAction.class);
-        bind(binder, ShardChangesAction.INSTANCE, ShardChangesAction.TransportAction.class);
-        bind(binder, ReplayChangesAction.INSTANCE, ReplayChangesAction.TransportAction.class);
 
         // Misc actions
         bind(binder, TransportIndicesStats.ACTION, TransportIndicesStats.class);
