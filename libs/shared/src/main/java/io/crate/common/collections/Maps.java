@@ -150,27 +150,6 @@ public final class Maps {
         return newList;
     }
 
-    public static boolean pathExists(Map<?, ?> map, List<String> path) {
-        Map<?, ?> current = map;
-        for (int i = 0; i < path.size(); i++) {
-            String key = path.get(i);
-            // must use Map.containsKey instead of Map.get because a column can be mapped to a null value
-            if (!current.containsKey(key)) {
-                return false;
-            }
-            if (i + 1 == path.size()) {
-                return true;
-            }
-            var val = current.get(key);
-            if (val instanceof Map<?, ?> nested) {
-                current = nested;
-            } else {
-                return false;
-            }
-        }
-        return true;
-    }
-
     @Nullable
     @SuppressWarnings("unchecked")
     public static <T> T removeByPath(Map<String, T> map, List<String> path) {
