@@ -1,5 +1,8 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="CrateDB" type="Application" factoryName="Application">
+    <classpathModifications>
+      <entry exclude="true" path="$PROJECT_DIR$/plugins/logical-replication/target/classes" />
+    </classpathModifications>
     <option name="MAIN_CLASS_NAME" value="io.crate.bootstrap.CrateDB" />
     <module name="crate-app" />
     <option name="PROGRAM_PARAMETERS" value="-Cpath.home=$PROJECT_DIR$/sandbox/crate" />
