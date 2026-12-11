@@ -144,3 +144,11 @@ Fixes
       SELECT CASE WHEN x IS NOT NULL THEN count(*) OVER (ORDER BY y) ELSE 0 END
       FROM tbl;
 
+
+- Fixed an issue causing generated column, that references a sub-column with
+  ``DEFAULT`` clause to mistakenly use default value of the referenced column,
+  even if sub-column or its parent object was explicitly set to ``NULL``.
+
+- Fixed an issue causing rows to not be inserted if an element of an
+  ``ARRAY(OBJECT)`` has no value for a sub-column with a ``DEFAULT`` clause
+  and ``NOT NULL`` constraint. The default value is now used for such elements.
