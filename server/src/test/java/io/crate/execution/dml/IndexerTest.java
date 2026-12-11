@@ -1778,6 +1778,48 @@ public class IndexerTest extends CrateDummyClusterServiceUnitTest {
 
         assertThat(returning[0]).isEqualTo(1);
         assertThat(returning[1]).isEqualTo(Map.of("a", 2, "oo", Map.of("a", 3, "b", 6)));
+
+        // Insert... (1, {a=2, oo=null}) returning *
+        returning = indexer.returnValues(item(1, MapBuilder.newMapBuilder().put("a", 2).put("oo", null).map()));
+        assertThat(returning[1]).isEqualTo(MapBuilder.newMapBuilder().put("a", 2).put("oo", null).map());
+    }
+
+    @Test
+    public void test_returning_clause_containing_default_sub_columns_in_object_array() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("""
+                create table t (
+                    o object as (
+                        arr array(object as (
+                            x int default 1
+                        ))
+                    )
+                )
+                """);
+        DocTableInfo table = executor.resolveTableInfo("t");
+
+        Indexer indexer = new Indexer(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            new ArrayList<>(List.of(table.getReference(ColumnIdent.of("o")))),
+            null,
+            List.of(
+                table.getReference(ColumnIdent.of("o"))
+            ).toArray(Symbol[]::new)
+        );
+
+        // Insert... ({p=[{}, {x=2}]}) returning *
+        var item = item(
+            MapBuilder.newMapBuilder()
+            .put("arr", new ArrayList<>(List.of(new HashMap<>(), new HashMap<>(Map.of("x", 2)))))
+            .map()
+        );
+        indexer.index(item);
+        var returning = indexer.returnValues(item);
+        assertThat(returning[0]).isEqualTo(Map.of("arr", List.of(Map.of("x", 1), Map.of("x", 2))));
     }
 
     @Test

@@ -72,3 +72,7 @@ Fixes
 
 - Fixed a race condition that could cause Logical Replication to stop when new
   partitions with new columns were created on a published table.
+
+- Fixed an issue causing ``INSERT... RETURNING...`` to return no results,
+  if the returned object column contained an ``ARRAY(OBJECT)`` column with
+  default or generated sub-columns.

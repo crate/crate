@@ -165,7 +165,9 @@ public final class Maps {
             if (val instanceof Map<?, ?> nested) {
                 current = nested;
             } else {
-                return false;
+                // We checked above that map contains the key.
+                // This is either a list or explicit NULL.
+                return true;
             }
         }
         return true;
