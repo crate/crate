@@ -590,6 +590,12 @@ public class ArrayType<T> extends DataType<List<T>> {
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        innerType.clusteredByValue(); // throws if the inner type is unsupported
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public Sort sortSupport() {
         return Sort.NONE;
     }

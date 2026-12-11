@@ -347,6 +347,11 @@ public class NumericType extends NumberType<BigDecimal> implements Streamer<BigD
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     @Nullable
     public StorageSupport<? super BigDecimal> storageSupport() {
         return new NumericStorage(this);
