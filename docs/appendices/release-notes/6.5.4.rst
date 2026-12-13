@@ -53,6 +53,9 @@ Fixes
   statement. These could lead to streaming errors - preventing an update from
   working.
 
+- Fixed an issue that caused ``GROUP BY`` and ``DISTINCT`` on fulltext-indexed
+  ``TEXT`` columns and ``_id`` to return incorrect values.
+
 - Fixed an issue that allowed to update a clustered by value if it was an object
   and the child was updated.
   Note that in 6.6.0 clustering by full objects will be disallowed.
