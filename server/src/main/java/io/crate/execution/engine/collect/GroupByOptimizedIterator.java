@@ -177,6 +177,11 @@ final class GroupByOptimizedIterator {
         }
 
         final Reference keyRef = DocReferences.docRefToRegularRef(docKeyRef);
+        if (keyRef.indexType() == IndexType.FULLTEXT || keyRef.column().equals(SysColumns.ID.COLUMN)) {
+            // The term dictionary contains analyzed tokens for fulltext columns and _id values
+            // encoded by Uid.encodeId. Neither can be used as group by keys.
+            return null;
+        }
 
         if (!hasTerms(() -> indexShard.acquireSearcher("terms-check"), keyRef.storageIdent())) {
             return null;

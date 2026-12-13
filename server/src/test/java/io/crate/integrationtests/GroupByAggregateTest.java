@@ -1701,4 +1701,43 @@ public class GroupByAggregateTest extends IntegTestCase {
             "foo| Austria| 2024| 2",
             "foo| Austria| 2025| 1");
     }
+
+    @Test
+    public void test_group_by_on_fulltext_uses_original_values() {
+        execute("""
+            CREATE TABLE docs (
+                id INT,
+                title TEXT INDEX USING fulltext WITH (analyzer = 'standard')
+            ) CLUSTERED INTO 1 SHARDS WITH (number_of_replicas = 0)
+            """);
+        execute("""
+            INSERT INTO docs (id, title) VALUES
+                (1, 'a'),
+                (2, 'a b'),
+                (3, 'a b c')
+            """);
+        execute("REFRESH TABLE docs");
+
+        execute("SELECT title, count(*) FROM docs GROUP BY title ORDER BY title");
+        assertThat(response).hasRows(
+            "a| 1",
+            "a b| 1",
+            "a b c| 1"
+        );
+    }
+
+    @Test
+    public void test_group_by_on_id_uses_original_values() {
+        execute("""
+            CREATE TABLE kv (
+                k TEXT PRIMARY KEY,
+                v INT
+            ) CLUSTERED INTO 1 SHARDS WITH (number_of_replicas = 0)
+            """);
+        execute("INSERT INTO kv (k, v) VALUES ('a', 1), ('b', 2), ('c', 3)");
+        execute("REFRESH TABLE kv");
+
+        execute("SELECT _id FROM kv GROUP BY _id ORDER BY _id");
+        assertThat(response).hasRows("a", "b", "c");
+    }
 }
