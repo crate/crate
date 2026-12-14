@@ -46,6 +46,7 @@ import io.crate.protocols.postgres.PostgresNetty;
 import io.crate.protocols.ssl.SslSettings;
 import io.crate.replication.logical.LogicalReplicationSettings;
 import io.crate.replication.logical.metadata.ConnectionInfo.SSLMode;
+import io.crate.replication.logical.plugin.LogicalReplicationPlugin;
 import io.crate.testing.Asserts;
 import io.crate.testing.SQLTransportExecutor;
 import io.crate.testing.TestingHelpers;
@@ -149,7 +150,7 @@ public class PgTunnelLogicalReplicationITest extends ESTestCase {
             nodeConfigurationSource,
             0,
             clusterName + "_node",
-            List.of(MockHttpTransport.TestPlugin.class)
+            List.of(MockHttpTransport.TestPlugin.class, LogicalReplicationPlugin.class)
         );
         cluster.beforeTest(random());
         cluster.ensureAtLeastNumDataNodes(numberOfNodes);
