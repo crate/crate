@@ -38,6 +38,8 @@ import io.crate.expression.udf.UserDefinedFunctionsMetadata;
 import io.crate.fdw.ForeignTablesMetadata;
 import io.crate.fdw.ServersMetadata;
 import io.crate.metadata.view.ViewsMetadata;
+import io.crate.replication.logical.metadata.PublicationsMetadata;
+import io.crate.replication.logical.metadata.SubscriptionsMetadata;
 import io.crate.role.metadata.RolesMetadata;
 import io.crate.role.metadata.UsersMetadata;
 import io.crate.role.metadata.UsersPrivilegesMetadata;
@@ -98,6 +100,26 @@ public class MetadataModule extends AbstractModule {
             UsersPrivilegesMetadata.TYPE,
             in -> readDiffFrom(Metadata.Custom.class, UsersPrivilegesMetadata.TYPE, in)
         ));
+        entries.add(new NamedWriteableRegistry.Entry(
+            Metadata.Custom.class,
+            PublicationsMetadata.TYPE,
+            PublicationsMetadata::new
+        ));
+        entries.add(new NamedWriteableRegistry.Entry(
+            NamedDiff.class,
+            PublicationsMetadata.TYPE,
+            in -> readDiffFrom(Metadata.Custom.class, PublicationsMetadata.TYPE, in)
+        ));
+        entries.add(new NamedWriteableRegistry.Entry(
+            Metadata.Custom.class,
+            SubscriptionsMetadata.TYPE,
+            SubscriptionsMetadata::new
+        ));
+        entries.add(new NamedWriteableRegistry.Entry(
+            NamedDiff.class,
+            SubscriptionsMetadata.TYPE,
+            in -> readDiffFrom(Metadata.Custom.class, SubscriptionsMetadata.TYPE, in)
+        ));
 
 
         entries.add(new NamedWriteableRegistry.Entry(
@@ -152,6 +174,16 @@ public class MetadataModule extends AbstractModule {
             Metadata.Custom.class,
             new ParseField(UsersPrivilegesMetadata.TYPE),
             UsersPrivilegesMetadata::fromXContent
+        ));
+        entries.add(new NamedXContentRegistry.Entry(
+            Metadata.Custom.class,
+            new ParseField(PublicationsMetadata.TYPE),
+            PublicationsMetadata::fromXContent
+        ));
+        entries.add(new NamedXContentRegistry.Entry(
+            Metadata.Custom.class,
+            new ParseField(SubscriptionsMetadata.TYPE),
+            SubscriptionsMetadata::fromXContent
         ));
 
         entries.add(new NamedXContentRegistry.Entry(
