@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -260,5 +261,58 @@ public class ObjectTypeTest extends DataTypeTestCase<Map<String, Object>> {
         assertThatThrownBy(() -> type.valueForInsert(map))
             .isExactlyInstanceOf(ConversionException.class)
             .hasMessage("Cannot cast object element `c` with value `abcd` to type `text(3)`");
+    }
+
+    @Test
+    public void test_clustered_by_value_composes_inner_type_clustered_by_value() {
+        StringType innerType = new StringType() {
+            @Override
+            public ClusteredByValue clusteredByValue() {
+                return value -> "<" + value + ">";
+            }
+        };
+        ObjectType nestedType = ObjectType.of(ColumnPolicy.DYNAMIC)
+            .setInnerType("s", innerType)
+            .build();
+        ObjectType objectType = ObjectType.of(ColumnPolicy.DYNAMIC)
+            .setInnerType("s", innerType)
+            .setInnerType("arr", new ArrayType<>(innerType))
+            .setInnerType("obj", nestedType)
+            .build();
+
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("s", "b");
+        nested.put("dynamic", "d");
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("s", "a");
+        value.put("n", null);
+        value.put("arr", List.of("x", "y"));
+        value.put("obj", nested);
+
+        assertThat(objectType.clusteredByValue().toRoutingValue(value))
+            .isEqualTo("{s=<a>, n=null, arr=[<x>, <y>], obj={s=<b>, dynamic=d}}");
+        assertThat(objectType.clusteredByValue().toRoutingValue(Map.of())).isEqualTo("{}");
+
+        ArrayType<Map<String, Object>> arrayType = new ArrayType<>(objectType);
+        assertThat(arrayType.clusteredByValue().toRoutingValue(List.of(value, nested)))
+            .isEqualTo("[{s=<a>, n=null, arr=[<x>, <y>], obj={s=<b>, dynamic=d}}, {s=<b>, dynamic=d}]");
+
+        // object -> array -> object -> text
+        ObjectType level2 = ObjectType.of(ColumnPolicy.DYNAMIC)
+            .setInnerType("s", innerType)
+            .build();
+        ObjectType level1 = ObjectType.of(ColumnPolicy.DYNAMIC)
+            .setInnerType("arr", new ArrayType<>(level2))
+            .build();
+
+        Map<String, Object> level2Value = new LinkedHashMap<>();
+        level2Value.put("s", "b");
+        // undeclared sub-object: fallback to toString()
+        level2Value.put("dynamic", Map.of("s", "z"));
+        Map<String, Object> level1Value = new LinkedHashMap<>();
+        level1Value.put("arr", List.of(level2Value));
+
+        assertThat(level1.clusteredByValue().toRoutingValue(level1Value))
+            .isEqualTo("{arr=[{s=<b>, dynamic={s=z}}]}");
     }
 }

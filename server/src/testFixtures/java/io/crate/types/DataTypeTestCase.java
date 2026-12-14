@@ -24,7 +24,6 @@ package io.crate.types;
 import static io.crate.execution.dml.IndexerTest.getIndexer;
 import static io.crate.execution.dml.IndexerTest.item;
 import static io.crate.testing.Asserts.assertThat;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import java.io.ByteArrayOutputStream;
@@ -319,5 +318,13 @@ public abstract class DataTypeTestCase<T> extends CrateDummyClusterServiceUnitTe
         });
         assertThat(explicitCast).isNull();
         assertThat(type.implicitCast(null)).isNull();
+    }
+
+    @Test
+    public void test_routing_value_is_same_as_to_string() throws Exception {
+        // Routing of existing rows relies on the `toString()` representation of the value
+        DataDef<T> dataDef = getDataDef();
+        T value = dataDef.data().get();
+        assertThat(dataDef.type().clusteredByValue().toRoutingValue(value)).isEqualTo(value.toString());
     }
 }

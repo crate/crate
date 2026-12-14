@@ -24,6 +24,7 @@ package io.crate.types;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -152,5 +153,22 @@ public class ArrayTypeTest extends DataTypeTestCase<List<Object>> {
                 )
             )
         ).isEqualTo(List.of("{\"key1\":[\"test\"]}", "{\"key2\":{\"key\":\"value\"}}"));
+    }
+
+    @Test
+    public void test_clustered_by_value_composes_inner_type_clustered_by_value() {
+        StringType innerType = new StringType() {
+            @Override
+            public ClusteredByValue clusteredByValue() {
+                return value -> "<" + value + ">";
+            }
+        };
+        ArrayType<String> arrayType = new ArrayType<>(innerType);
+        ArrayType<List<String>> nestedArrayType = new ArrayType<>(arrayType);
+
+        assertThat(arrayType.clusteredByValue().toRoutingValue(Arrays.asList("a", null, "b")))
+            .isEqualTo("[<a>, null, <b>]");
+        assertThat(nestedArrayType.clusteredByValue().toRoutingValue(Arrays.asList(List.of("a"), null, List.of("b", "c"))))
+            .isEqualTo("[[<a>], null, [<b>, <c>]]");
     }
 }

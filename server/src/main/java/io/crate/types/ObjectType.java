@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -653,6 +654,35 @@ public class ObjectType extends DataType<Map<String, Object>> implements Streame
             objType.setInnerType(entry.getKey(), entry.getValue().withColumnPolicy(columnPolicy));
         }
         return objType.build();
+    }
+
+    /// Composes the routing value out of the routing values of the inner types,
+    /// matching the format of {@link java.util.AbstractMap#toString()}.
+    ///
+    /// Note: Entries are emitted in the iteration order of the given map, which is
+    /// not deterministic (e.g. for `HashMap`), so equal objects may yield different
+    /// routing values. Therefore, the clustered by value of an object is currently
+    /// not used to narrow down the shards to query, all shards are queried instead.
+    @Override
+    public ClusteredByValue clusteredByValue() {
+        HashMap<String, ClusteredByValue> innerClusteredByValues = HashMap.newHashMap(innerTypes.size());
+        for (var entry : innerTypes.entrySet()) {
+            innerClusteredByValues.put(entry.getKey(), entry.getValue().clusteredByValue());
+        }
+        return value -> {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) value;
+            StringJoiner joiner = new StringJoiner(", ", "{", "}");
+            for (var entry : map.entrySet()) {
+                String key = entry.getKey();
+                Object item = entry.getValue();
+                String routingValue = item == null
+                    ? "null"
+                    : innerClusteredByValues.getOrDefault(key, ClusteredByValue.TO_STRING).toRoutingValue(item);
+                joiner.add(key + "=" + routingValue);
+            }
+            return joiner.toString();
+        };
     }
 
     @Override
