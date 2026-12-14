@@ -81,7 +81,7 @@ public class Limit extends ForwardingLogicalPlan {
         return offset;
     }
 
-    private static int toInt(Object value, int defaultValue) {
+    public static int toInt(Object value, int defaultValue) {
         try {
             return Objects.requireNonNullElse(DataTypes.INTEGER.sanitizeValue(value), defaultValue);
         } catch (IllegalArgumentException ex) {
