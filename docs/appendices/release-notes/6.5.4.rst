@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed handling of column references using a table alias within an ``UPDATE``
+  statement. These could lead to streaming errors - preventing an update from
+  working.
+
 - Fixed an issue that allowed to update a clustered by value if it was an object
   and the child was updated.
   Note that in 6.6.0 clustering by full objects will be disallowed.

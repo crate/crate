@@ -126,7 +126,16 @@ public final class UpdateAnalyzer {
         ExpressionAnalysisContext exprCtx = new ExpressionAnalysisContext(txnCtx.sessionSettings());
 
         LinkedHashMap<Reference, Symbol> assignmentByTargetCol = getAssignments(
-            update.assignments(), typeHints, txnCtx, table, normalizer, subqueryAnalyzer, sourceExprAnalyzer, exprCtx);
+            update.assignments(),
+            typeHints,
+            txnCtx,
+            table,
+            normalizer,
+            subqueryAnalyzer,
+            sourceExprAnalyzer,
+            exprCtx,
+            maybeAliasedStatement::maybeMapFields
+        );
 
         Symbol query = Objects.requireNonNullElse(
             sourceExprAnalyzer.generateQuerySymbol(update.where(), exprCtx),
@@ -157,7 +166,8 @@ public final class UpdateAnalyzer {
                                                             EvaluatingNormalizer normalizer,
                                                             SubqueryAnalyzer subqueryAnalyzer,
                                                             ExpressionAnalyzer sourceExprAnalyzer,
-                                                            ExpressionAnalysisContext exprCtx) {
+                                                            ExpressionAnalysisContext exprCtx,
+                                                            java.util.function.Function<Symbol, Symbol> mapSource) {
         LinkedHashMap<Reference, Symbol> assignmentByTargetCol = new LinkedHashMap<>();
         ExpressionAnalyzer targetExprAnalyzer = new ExpressionAnalyzer(
             txnCtx,
@@ -178,12 +188,12 @@ public final class UpdateAnalyzer {
             if (target instanceof Reference targetCol) {
                 rejectUpdatesToFieldsOfObjectArrays(tableInfo, targetCol, IS_OBJECT_ARRAY);
 
-                Symbol source = ValueNormalizer.normalizeInputForReference(
+                Symbol source = mapSource.apply(ValueNormalizer.normalizeInputForReference(
                     normalizer.normalize(sourceExprAnalyzer.convert(assignment.expression(), exprCtx), txnCtx),
                     targetCol,
                     tableInfo,
                     s -> normalizer.normalize(s, txnCtx)
-                );
+                ));
 
                 if (assignmentByTargetCol.put(targetCol, source) != null) {
                     throw new IllegalArgumentException("Target expression repeated: " + targetCol.column().sqlFqn());
@@ -213,11 +223,11 @@ public final class UpdateAnalyzer {
                             targetCol.defaultExpression()
                         );
 
-                    Symbol targetValue = ValueNormalizer.normalizeInputForReference(
+                    Symbol targetValue = mapSource.apply(ValueNormalizer.normalizeInputForReference(
                         normalizer.normalize(sourceExprAnalyzer.convert(assignment.expression(), exprCtx), txnCtx),
                         arrayElementRefForValueNormalization,
                         tableInfo,
-                        s -> normalizer.normalize(s, txnCtx));
+                        s -> normalizer.normalize(s, txnCtx)));
 
                     arraySetFunctionAllocator.put(targetCol, indexToUpdate, targetValue);
                     continue;

@@ -28,6 +28,7 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 
@@ -1693,6 +1694,21 @@ public class UpdateIntegrationTest extends IntegTestCase {
             "1| 3| true| false",
             "2| 4| true| false",
             "3| 1| false| true"
+        );
+    }
+
+    @Test
+    public void test_can_use_aliased_table_and_scoped_references_in_update_statement() throws Exception {
+        execute("create table tbl (x int)");
+        execute("insert into tbl values (1), (null)");
+        execute("refresh table tbl");
+
+        execute("update tbl as t set x = coalesce(t.x, 0) + 5 where t.x is null");
+        execute("refresh table tbl");
+        execute("select * from tbl order by x");
+        assertThat(response).hasRows(
+            "1",
+            "5"
         );
     }
 }
