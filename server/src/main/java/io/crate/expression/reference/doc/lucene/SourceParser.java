@@ -65,31 +65,40 @@ public final class SourceParser {
     private static final Logger LOGGER = LogManager.getLogger(SourceParser.class);
 
 
-    sealed interface Type permits SingleType, NestedTypes {
+    /// Type indicating how a column should be parsed
+    ///
+    /// For objects the SourceParser supports either full(all properties) or filtered (subset of properties) reads
+    /// For example, with an object o {x, y, z} we can have:
+    ///
+    /// - `select o`            -> full(object)
+    /// - `select o['x']`       -> filtered(x)
+    /// - `select o, o['x']`    -> full(object)
+    ///
+    sealed interface Required permits Full, Filtered {
 
-        static Type of(DataType<?> type) {
+        static Required of(DataType<?> type) {
             return type instanceof ObjectType objectType
-                ? new NestedTypes(typeMap(objectType))
-                : new SingleType(type);
+                ? new Filtered(typeMap(objectType))
+                : new Full(type);
         }
 
-        private static Map<String, Type> typeMap(ObjectType objectType) {
+        private static Map<String, Required> typeMap(ObjectType objectType) {
             Map<String, DataType<?>> innerTypes = objectType.innerTypes();
-            HashMap<String, Type> children = HashMap.newHashMap(innerTypes.size());
+            HashMap<String, Required> children = HashMap.newHashMap(innerTypes.size());
             for (var entry : innerTypes.entrySet()) {
-                children.put(entry.getKey(), Type.of(entry.getValue()));
+                children.put(entry.getKey(), Required.of(entry.getValue()));
             }
             return children;
         }
     }
 
-    public record SingleType(DataType<?> type) implements Type {
+    public record Full(DataType<?> type) implements Required {
     }
 
-    public record NestedTypes(Map<String, Type> nestedColumns) implements Type {
+    public record Filtered(Map<String, Required> nestedColumns) implements Required {
     }
 
-    private final Map<String, Type> requiredColumns = new HashMap<>();
+    private final Map<String, Required> requiredColumns = new HashMap<>();
     private final UnaryOperator<String> lookupNameBySourceKey;
     private final boolean strictMode;
 
@@ -114,26 +123,26 @@ public final class SourceParser {
 
         List<String> path = docColumn.path();
         if (path.size() == 1) {
-            requiredColumns.put(path.get(0), new SingleType(type));
+            requiredColumns.put(path.get(0), new Full(type));
         } else {
-            Map<String, Type> columns = requiredColumns;
+            Map<String, Required> columns = requiredColumns;
             for (int i = 0; i < path.size(); i++) {
                 String part = path.get(i);
                 if (i + 1 == path.size()) {
-                    columns.put(part, new SingleType(type));
+                    columns.put(part, new Full(type));
                 } else {
-                    Type object = columns.get(part);
+                    Required object = columns.get(part);
                     switch (object) {
-                        case SingleType _:
-                            break;
+                        case Full _:
+                            return;
 
-                        case NestedTypes nested:
+                        case Filtered nested:
                             columns = nested.nestedColumns();
                             break;
 
                         case null:
-                            HashMap<String, Type> children = new HashMap<>();
-                            columns.put(part, new NestedTypes(children));
+                            HashMap<String, Required> children = new HashMap<>();
+                            columns.put(part, new Filtered(children));
                             columns = children;
                             break;
                     }
@@ -151,10 +160,10 @@ public final class SourceParser {
     }
 
     public Map<String, Object> parse(BytesReference bytes, ColumnIdent column, ObjectType objectType) {
-        return parse(bytes, Map.of(column.leafName(), Type.of(objectType)), false);
+        return parse(bytes, Map.of(column.leafName(), Required.of(objectType)), false);
     }
 
-    public Map<String, Object> parse(BytesReference bytes, Map<String, Type> requiredColumns, boolean includeUnknownCols) {
+    public Map<String, Object> parse(BytesReference bytes, Map<String, Required> requiredColumns, boolean includeUnknownCols) {
         try (InputStream inputStream = XContentHelper.getUncompressedInputStream(bytes);
              XContentParser parser = XContentType.JSON.xContent().createParser(
                  NamedXContentRegistry.EMPTY,
@@ -175,7 +184,7 @@ public final class SourceParser {
 
     private Object parseArray(XContentParser parser,
                               DataType<?> type,
-                              Map<String, Type> requiredColumns) throws IOException {
+                              Map<String, Required> requiredColumns) throws IOException {
         if (type instanceof GeoPointType || type instanceof FloatVectorType) {
             return type.implicitCast(parser.list());
         } else {
@@ -200,7 +209,7 @@ public final class SourceParser {
     }
 
     private Map<String, Object> parseObject(XContentParser parser,
-                                            Map<String, Type> requiredColumns,
+                                            Map<String, Required> requiredColumns,
                                             boolean includeUnknown) throws IOException {
         boolean parseAllFields = requiredColumns.isEmpty();
         HashMap<String, Object> values = new HashMap<>();
@@ -213,11 +222,11 @@ public final class SourceParser {
                 parser.skipChildren();
                 continue;
             }
-            Type required = requiredColumns.get(fieldName);
+            Required required = requiredColumns.get(fieldName);
             if ((parseAllFields == false && required == null && !includeUnknown)) {
                 parser.skipChildren();
             } else if (token == START_ARRAY
-                    && required instanceof SingleType type
+                    && required instanceof Full type
                     && !(type.type() instanceof ArrayType<?>)
                     && !(type.type() instanceof GeoPointType)
                     && !(type.type() instanceof GeoShapeType)
@@ -234,17 +243,17 @@ public final class SourceParser {
             } else {
                 boolean currentTreeIncludeUnknown = false;
                 DataType<?> type = DataTypes.UNDEFINED;
-                Map<String, Type> requiredChilden = Map.of();
-                if (required instanceof SingleType singleType) {
+                Map<String, Required> requiredChilden = Map.of();
+                if (required instanceof Full singleType) {
                     type = singleType.type();
                     if (ArrayType.unnest(type) instanceof ObjectType objectType) {
                         // Use inner types to parse the object sub-columns for type aware parsing
-                        requiredChilden = Type.typeMap(objectType);
+                        requiredChilden = Required.typeMap(objectType);
                         // When parsing a complete object, we need to parse also possible ignored sub-columns
                         // (We do not know if the object supports ignored sub-columns or not)
                         currentTreeIncludeUnknown = true;
                     }
-                } else if (required instanceof NestedTypes nested) {
+                } else if (required instanceof Filtered nested) {
                     requiredChilden = nested.nestedColumns();
                 }
                 Object value = null;
@@ -274,7 +283,7 @@ public final class SourceParser {
      */
     private Object parseValue(XContentParser parser,
                               DataType<?> type,
-                              Map<String, Type> requiredColumns,
+                              Map<String, Required> requiredColumns,
                               boolean includeUnknown) throws IOException {
         return switch (parser.currentToken()) {
             case VALUE_NULL -> null;
