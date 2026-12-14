@@ -65,6 +65,7 @@ import io.crate.protocols.postgres.PostgresNetty;
 import io.crate.replication.logical.LogicalReplicationService;
 import io.crate.replication.logical.LogicalReplicationSettings;
 import io.crate.replication.logical.metadata.SubscriptionsMetadata;
+import io.crate.replication.logical.plugin.LogicalReplicationPlugin;
 import io.crate.role.Role;
 import io.crate.testing.SQLResponse;
 import io.crate.testing.SQLTransportExecutor;
@@ -85,7 +86,8 @@ public abstract class LogicalReplicationITestCase extends ESTestCase {
             IntegTestCase.TestSeedPlugin.class,
             MockHttpTransport.TestPlugin.class,
             MockTransportService.TestPlugin.class,
-            InternalSettingsPlugin.class
+            InternalSettingsPlugin.class,
+            LogicalReplicationPlugin.class
         );
 
         publisherCluster = new TestCluster(
