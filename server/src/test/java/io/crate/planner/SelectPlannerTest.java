@@ -1814,4 +1814,24 @@ public class SelectPlannerTest extends CrateDummyClusterServiceUnitTest {
             .isExactlyInstanceOf(ConversionException.class)
             .hasMessage("Cannot cast value `4294967298` to type `integer`");
     }
+
+    @Test
+    public void test_distinct_with_offset_but_no_limit_does_not_use_limit_distinct_operator() throws Exception {
+        var e = SQLExecutor.of(clusterService);
+        LogicalPlan plan = e.logicalPlan("select distinct mountain from sys.summits offset 1");
+        assertThat(plan).hasOperators(
+            "Limit[-1;1]",
+            "  └ GroupHashAggregate[mountain]",
+            "    └ Collect[sys.summits | [mountain] | true]"
+        );
+    }
+
+    @Test
+    public void test_limit_distinct_has_bound_checks() throws Exception {
+        var e = SQLExecutor.of(clusterService);
+        String stmt1 = "select distinct mountain from sys.summits limit 4294967298";
+        assertThatThrownBy(() -> e.plan(stmt1))
+            .isExactlyInstanceOf(ConversionException.class)
+            .hasMessage("Cannot cast value `4294967298` to type `integer`");
+    }
 }
