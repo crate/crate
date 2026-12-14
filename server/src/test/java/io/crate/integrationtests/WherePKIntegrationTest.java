@@ -22,6 +22,7 @@
 package io.crate.integrationtests;
 
 import static io.crate.testing.Asserts.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
 import java.util.List;
@@ -32,6 +33,8 @@ import org.junit.Test;
 import org.locationtech.spatial4j.shape.Point;
 
 import io.crate.common.collections.MapBuilder;
+import io.crate.planner.optimizer.rule.MergeFilterAndCollect;
+import io.crate.planner.optimizer.rule.OptimizeCollectWhereClauseAccess;
 import io.crate.testing.UseRandomizedOptimizerRules;
 
 public class WherePKIntegrationTest extends IntegTestCase {
@@ -333,6 +336,31 @@ public class WherePKIntegrationTest extends IntegTestCase {
 
         execute("select id from t1 where id = 1 and x = 1");
         assertThat(response).hasRowCount(1L);
+    }
+
+    @Test
+    @UseRandomizedOptimizerRules(alwaysKeep = {MergeFilterAndCollect.class, OptimizeCollectWhereClauseAccess.class})
+    public void test_select_where_pk_after_second_insert() throws Exception {
+        execute(
+            """
+            create table tbl (
+                id int primary key,
+                a text[],
+                o object as (a int)
+            ) with (number_of_replicas = 0, refresh_interval = 0)
+            """
+        );
+        execute("insert into tbl (id, a, o) values (1, ['x'], {a=1})");
+        execute("select id, a, o, o['a'] from tbl where id = 1");
+        assertThat(response).hasRows(
+            "1| [x]| {a=1}| 1"
+        );
+        execute("insert into tbl (id, a, o) values (2, ['x'], {a=1})");
+        execute("select id, a, o, o['a'] from tbl where id in (1, 2) order by id");
+        assertThat(response).hasRows(
+            "1| [x]| {a=1}| 1",
+            "2| [x]| {a=1}| 1"
+        );
     }
 }
 
