@@ -46,6 +46,12 @@ series.
 Fixes
 =====
 
+- Fixed an issue where selecting an array and an object with a child column that
+  has the same name as the array could return ``NULL`` instead of the array
+  value if the statement also contained a ``WHERE`` clause with an equal filter
+  on the primary key columns, and if the lookup accessed the translog due to the
+  record having been inserted recently.
+
 - Fixed an issue where a ``SELECT DISTINCT`` with ``OFFSET`` clause but without
   ``LIMIT`` returned an incorrect result.
 

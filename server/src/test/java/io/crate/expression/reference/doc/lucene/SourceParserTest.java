@@ -402,16 +402,15 @@ public class SourceParserTest extends ESTestCase {
         );
         var ooType = ObjectType.of(ColumnPolicy.DYNAMIC)
             .setInnerType("a", DataTypes.INTEGER)
-            .setInnerType("b", DataTypes.INTEGER)
+            .setInnerType("c", DataTypes.INTEGER)
             .setInnerType("s", DataTypes.INTEGER)
-            .setInnerType("t", DataTypes.INTEGER)
             .build();
         var oType = ObjectType.of(ColumnPolicy.DYNAMIC)
             .setInnerType("a", DataTypes.INTEGER)
-            .setInnerType("ob", DataTypes.INTEGER)
+            .setInnerType("b", DataTypes.INTEGER)
             .setInnerType("oo", new ArrayType<>(ooType))
             .setInnerType("s", DataTypes.INTEGER)
-            .setInnerType("ot", DataTypes.INTEGER)
+            .setInnerType("t", DataTypes.INTEGER)
             .build();
 
         sourceParser.register(ColumnIdent.of("_doc", List.of("o")), oType);
@@ -444,7 +443,9 @@ public class SourceParserTest extends ESTestCase {
         Map<String, Object> innerObj = (Map<String, Object>) ((List<?>) Maps.getByPath(result, "o.oo")).getFirst();
         assertThat(innerObj).containsExactly(
             Map.entry("a", 11),
-            Map.entry("s", 33));
+            Map.entry("c", 33),
+            Map.entry("s", 33)
+        );
     }
 
     @Test
@@ -531,5 +532,30 @@ public class SourceParserTest extends ESTestCase {
             """
         ));
         assertThat(Maps.getByPath(result, "o.x")).isInstanceOf(BigDecimal.class);
+    }
+
+    @Test
+    public void test_object_key_with_same_name_as_top_level_array_doesnt_exclude_array() throws Exception {
+        SourceParser sourceParser = new SourceParser(UnaryOperator.identity(), true);
+        sourceParser.register(ColumnIdent.of("_doc", "a"), DataTypes.INTEGER_ARRAY);
+        ObjectType objectType = ObjectType.of(ColumnPolicy.STRICT)
+            .setInnerType("a", DataTypes.INTEGER)
+            .build();
+        sourceParser.register(ColumnIdent.of("_doc", "o"), objectType);
+        sourceParser.register(ColumnIdent.of("_doc", List.of("o", "a")), DataTypes.INTEGER);
+        Map<String, Object> result = sourceParser.parse(new BytesArray(
+            """
+                {
+                    "a": [1, 2],
+                    "o": {
+                        "a": 10
+                    }
+                }
+            """
+        ));
+        assertThat(result).containsAllEntriesOf(Map.of(
+            "a", List.of(1, 2),
+            "o", Map.of("a", 10)
+        ));
     }
 }
