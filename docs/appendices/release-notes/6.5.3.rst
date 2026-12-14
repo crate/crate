@@ -37,6 +37,27 @@ Released on 2026-12-09.
 See the :ref:`version_6.5.0` release notes for a full list of changes in the 6.5
 series.
 
+Security Fixes
+==============
+
+- Fixed an issue in the :ref:`blob HTTP API <blob_support>` that caused
+  privileges granted or denied on a blob table, e.g.
+  ``DENY DQL ON TABLE blob.b1``, to be ignored when downloading or deleting
+  blobs; only privileges on the ``blob`` schema were considered. For more
+  details see the `security advisory
+  <https://github.com/crate/crate/security/advisories/GHSA-gpr8-w65q-f6xj>`__.
+
+- Fixed an issue that allowed non-superusers to read entries of ZIP-format
+  files, e.g. JAR files, from the local file system of the CrateDB nodes with
+  :ref:`COPY FROM <sql-copy-from>`, using a ``jar:file:///`` URI, bypassing the
+  restriction which only allows superusers to read from the local file system.
+  Non-superusers can now only use URI schemes with a dedicated handler
+  (``http``, ``https``, ``s3`` and ``az``). Other schemes, which fall back to
+  the :ref:`JVM URL handlers <sql-copy-from-other-schemes>`, like ``ftp`` or
+  ``jar``, are restricted to superusers. For more details see the `security
+  advisory
+  <https://github.com/crate/crate/security/advisories/GHSA-4xw4-fh3h-v7rr>`__.
+
 Fixes
 =====
 
