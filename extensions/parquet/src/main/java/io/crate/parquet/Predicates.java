@@ -39,10 +39,14 @@ import io.crate.expression.operator.LteOperator;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.Literal;
 import io.crate.expression.symbol.Symbol;
+import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.Reference;
+import io.crate.metadata.RelationMetadata;
+import io.crate.sql.tree.ColumnPolicy;
 import io.crate.types.DataType;
 import io.crate.types.IntegerType;
 import io.crate.types.LongType;
+import io.crate.types.ObjectType;
 
 public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFilter) {
 
@@ -55,7 +59,7 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
     );
 
     @Nullable
-    private static FilterPredicate toFilter(Symbol queryPart) {
+    private static FilterPredicate toFilter(Symbol queryPart, RelationMetadata.ForeignTable foreignTable) {
         if (!(queryPart instanceof Function function)) {
             return null;
         }
@@ -71,6 +75,22 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
         if (!(lhs instanceof Reference ref && rhs instanceof Literal literal)) {
             return null;
         }
+
+        // DYNAMIC and IGNORED objects are physically JSON in the parquet file.
+        // We cannot push predicates down because Hardwood looks for a physical subcolumn.
+        // It will not find it because in the file the entire object is just a JSON byte_array.
+        for (ColumnIdent parent : ref.column().parents()) {
+            Reference readRef = foreignTable.getReadReference(parent);
+            assert readRef != null;
+            DataType<?> dataType = readRef.valueType();
+            if (dataType instanceof ObjectType o) {
+                ColumnPolicy columnPolicy = o.columnPolicy();
+                if (columnPolicy == ColumnPolicy.DYNAMIC || columnPolicy == ColumnPolicy.IGNORED) {
+                    return null;
+                }
+            }
+        }
+
         Object value = literal.value();
         if (value == null) {
             return null;
@@ -104,7 +124,7 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
         };
     }
 
-    public static Predicates of(Symbol query) {
+    public static Predicates of(Symbol query, RelationMetadata.ForeignTable foreignTable) {
         if (!(query instanceof Function function)) {
             return new Predicates(query, null);
         }
@@ -113,7 +133,7 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
         String functionName = function.name();
         if (functionName.equals(AndOperator.NAME)) {
             for (Symbol conjunct : AndOperator.split(query)) {
-                FilterPredicate filter = toFilter(conjunct);
+                FilterPredicate filter = toFilter(conjunct, foreignTable);
                 if (filter == null) {
                     notPushable.add(conjunct);
                 } else {
@@ -121,7 +141,7 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
                 }
             }
         } else {
-            FilterPredicate filter = toFilter(query);
+            FilterPredicate filter = toFilter(query, foreignTable);
             if (filter == null) {
                 notPushable.add(query);
             } else {

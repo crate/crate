@@ -60,10 +60,11 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
     private NodeContext nodeCtx;
     private Role role;
     private ParquetForeignDataWrapper fdw;
+    private Settings options;
 
     @Before
     public void prepare() throws Exception {
-        Settings options = Settings.builder()
+        options = Settings.builder()
                 .put("files", List.of(
                     Paths.get(getClass().getResource("/data").toURI())
                         .resolve("yellow_taxi_01.parquet")
@@ -297,4 +298,96 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
         .hasMessageMatching("Unsupported URI scheme: unsupportedURI");
     }
 
+    /*
+     * https://github.com/crate/crate/issues/20828
+     */
+    @Test
+    public void test_succeeds_on_json_backed_dynamic_object_with_declared_subcolumn() throws Exception {
+        try (SQLExecutor executor = SQLExecutor.of(clusterService)
+                .addServer("pq", "parquet", "crate", options)
+                .addForeignTable("""
+                        create foreign table doc.test20828
+                        (car_sensor_json object(dynamic) as (engine_temp int))
+                        server pq;
+                        """);) {
+            Role role = Role.CRATE_USER;
+            BatchIterator<Row> it = fdw.getIterator(role, server, executor.resolveTableInfo("doc.test20828"), txnCtx,
+                    List.of(executor.asSymbol("car_sensor_json['engine_temp']")),
+                    executor.asSymbol("car_sensor_json['engine_temp'] = 50")).get();
+            List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
+            assertThat(rows).containsExactly(
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 });
+        }
+    }
+
+    @Test
+    public void test_succeeds_on_json_backed_ignored_object_with_declared_subcolumn() throws Exception {
+        try (SQLExecutor executor = SQLExecutor.of(clusterService)
+                .addServer("pq", "parquet", "crate", options)
+                .addForeignTable("""
+                        create foreign table doc.test20828
+                        (car_sensor_json object(ignored) as (engine_temp int))
+                        server pq;
+                        """);) {
+            Role role = Role.CRATE_USER;
+            BatchIterator<Row> it = fdw.getIterator(role, server, executor.resolveTableInfo("doc.test20828"), txnCtx,
+                    List.of(executor.asSymbol("car_sensor_json['engine_temp']")),
+                    executor.asSymbol("car_sensor_json['engine_temp'] = 50")).get();
+            List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
+            assertThat(rows).containsExactly(
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 },
+                    new Object[] { 50 });
+        }
+    }
+
+    @Test
+    public void test_succeeds_on_dynamic_object_with_declared_subcolumns_nested_inside_strict() throws Exception {
+        try (SQLExecutor executor = SQLExecutor.of(clusterService)
+                .addServer("pq", "parquet", "crate", options)
+                .addForeignTable("""
+                        create foreign table doc.test20828 (
+                            car_sensor_mixed_objects object(strict) as (
+                                engine_temp int,
+                                outdoor_temp object(dynamic) as (
+                                    unit text,
+                                    value int
+                                )
+                            )
+                        ) server pq;
+                        """);) {
+            Role role = Role.CRATE_USER;
+            BatchIterator<Row> it = fdw.getIterator(role, server, executor.resolveTableInfo("doc.test20828"), txnCtx,
+                    List.of(executor.asSymbol("test20828.car_sensor_mixed_objects['outdoor_temp']['value']")),
+                    executor.asSymbol("test20828.car_sensor_mixed_objects['outdoor_temp']['value'] = 25")).get();
+            List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
+            assertThat(rows).containsExactly(
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 },
+                    new Object[] { 25 });
+        }
+    }
 }

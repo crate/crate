@@ -152,7 +152,7 @@ public class ParquetForeignDataWrapper implements ForeignDataWrapper {
         for (Symbol symbol : collect) {
             symbol.visit(Reference.class, addRef);
         }
-        Predicates predicates = Predicates.of(query);
+        Predicates predicates = Predicates.of(query, foreignTable);
         // A predicate may reference a column that isn't in the SELECT
         // statement and that cannot be pushed down. We must include those
         // references in projection pushdown into Hardwood so that the
