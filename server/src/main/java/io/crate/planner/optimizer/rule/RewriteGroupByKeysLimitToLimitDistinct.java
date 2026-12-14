@@ -85,11 +85,11 @@ public final class RewriteGroupByKeysLimitToLimitDistinct implements Rule<Limit>
         }
         Stats groupHashAggregateStats = planStats.get(groupAggregate);
         var limitSymbol = limit.limit();
-        if (limitSymbol instanceof Literal) {
-            var limitVal = DataTypes.INTEGER.sanitizeValue(((Literal<?>) limitSymbol).value());
+        if (limitSymbol instanceof Literal<?> limitLiteral) {
+            int limitVal = Limit.toInt(limitLiteral.value(), -1);
             // Would consume all source rows -> prefer default group by implementation which has other optimizations
             // which are more beneficial in this scenario
-            if (limitVal > groupHashAggregateStats.numDocs()) {
+            if (limitVal > groupHashAggregateStats.numDocs() || limitVal < 0) {
                 return false;
             }
         }

@@ -46,6 +46,9 @@ series.
 Fixes
 =====
 
+- Fixed an issue where a ``SELECT DISTINCT`` with ``OFFSET`` clause but without
+  ``LIMIT`` returned an incorrect result.
+
 - Fixed handling of column references using a table alias within an ``UPDATE``
   statement. These could lead to streaming errors - preventing an update from
   working.
