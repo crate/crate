@@ -591,8 +591,20 @@ public class ArrayType<T> extends DataType<List<T>> {
 
     @Override
     public ClusteredByValue clusteredByValue() {
-        innerType.clusteredByValue(); // throws if the inner type is unsupported
-        return ClusteredByValue.TO_STRING;
+        // throws if the inner type is unsupported
+        ClusteredByValue innerClusteredByValue = innerType.clusteredByValue();
+        return value -> {
+            List<?> values = (List<?>) value;
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < values.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                Object item = values.get(i);
+                sb.append(item == null ? "null" : innerClusteredByValue.toRoutingValue(item));
+            }
+            return sb.append(']').toString();
+        };
     }
 
     @Override

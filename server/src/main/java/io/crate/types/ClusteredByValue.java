@@ -25,6 +25,16 @@ package io.crate.types;
 ///
 /// Obtained via {@link DataType#clusteredByValue()}, which throws for types which can't produce a stable
 /// routing value (e.g. because equal values can have different string representations).
+///
+/// Contract:
+///
+/// - Equal values must result in equal routing values.
+/// - The routing value of an existing type must never change, as it determines the shard a row is
+///   stored in. Changing it would route existing rows to a different shard.
+/// - Container types (e.g. arrays) must compose the routing value out of the routing values of
+///   their inner type.
+///
+/// The routing value is only used to compute the target shard, it is never converted back to the typed value.
 @FunctionalInterface
 public interface ClusteredByValue {
 
