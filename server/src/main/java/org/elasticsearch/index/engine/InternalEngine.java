@@ -659,7 +659,6 @@ public class InternalEngine extends Engine {
                         refreshIfNeeded("realtime_get", versionValue.seqNo);
                         return getFromSearcher(get, searcherFactory, SearcherScope.INTERNAL);
                     }
-
                     final Translog.Index index = (Translog.Index) operation;
                     TranslogLeafReader reader = new TranslogLeafReader(index);
                     return new GetResult(
@@ -677,7 +676,8 @@ public class InternalEngine extends Engine {
                             null,
                             IndexSearcher.getDefaultQueryCachingPolicy(),
                             reader
-                        )
+                        ),
+                        operation.getSource()
                     );
                 } catch (IOException e) {
                     maybeFailEngine("realtime_get", e); // lets check if the translog has failed with a tragic event

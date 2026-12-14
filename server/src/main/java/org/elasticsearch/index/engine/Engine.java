@@ -512,7 +512,7 @@ public abstract class Engine implements Closeable {
         if (docIdAndVersion != null) {
             // don't release the searcher on this path, it is the
             // responsibility of the caller to call GetResult.release
-            return new GetResult(docIdAndVersion, searcher);
+            return new GetResult(docIdAndVersion, searcher, null);
         } else {
             Releasables.close(searcher);
             return GetResult.NOT_EXISTS;
@@ -1370,9 +1370,11 @@ public abstract class Engine implements Closeable {
         }
     }
 
-    public record GetResult(@Nullable DocIdAndVersion docIdAndVersion, Engine.Searcher searcher) implements Releasable {
+    public record GetResult(@Nullable DocIdAndVersion docIdAndVersion,
+                            Engine.Searcher searcher,
+                            @Nullable BytesReference translogSource) implements Releasable {
 
-        public static final GetResult NOT_EXISTS = new GetResult(null, null);
+        public static final GetResult NOT_EXISTS = new GetResult(null, null, null);
 
         public boolean fromTranslog() {
             return docIdAndVersion != null && docIdAndVersion.reader() instanceof TranslogLeafReader;

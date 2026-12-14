@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.lucene.util.BytesRef;
+import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.index.Index;
 import org.elasticsearch.index.IndexNotFoundException;
 import org.elasticsearch.index.IndexService;
@@ -115,12 +116,15 @@ public final class PKLookupOperation {
             if (docIdAndVersion == null) {
                 return processDoc.apply(null);
             }
+            @Nullable
+            BytesReference translogSource = getResult.translogSource();
+            boolean fromTranslog = getResult.fromTranslog();
             StoredRowLookup storedRowLookup = StoredRowLookup.create(
                 shard.getVersionCreated(),
                 table,
                 partitionValues,
                 columns,
-                getResult.fromTranslog()
+                translogSource
             );
             ReaderContext context = new ReaderContext(docIdAndVersion.reader().getContext());
             StoredRow storedRow = storedRowLookup.getStoredRow(context, docIdAndVersion.docId());

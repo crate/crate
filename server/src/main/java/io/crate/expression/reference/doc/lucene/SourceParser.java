@@ -124,7 +124,12 @@ public final class SourceParser {
                 } else {
                     Type object = columns.get(part);
                     switch (object) {
-                        case SingleType _:
+                        case SingleType singleType:
+                            if (singleType.type() instanceof ObjectType) {
+                                HashMap<String, Type> children = new HashMap<>();
+                                columns.put(part, new NestedTypes(children));
+                                columns = children;
+                            }
                             break;
 
                         case NestedTypes nested:

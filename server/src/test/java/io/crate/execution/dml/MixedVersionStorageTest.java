@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.elasticsearch.Version;
+import org.elasticsearch.common.bytes.BytesArray;
 import org.junit.Test;
 
 import io.crate.execution.engine.fetch.ReaderContext;
@@ -115,7 +116,7 @@ public class MixedVersionStorageTest extends CrateDummyClusterServiceUnitTest {
 
     @Test
     public void test_writing_null_subcolumn_to_ignored_object_in_table_without_oids() throws Exception {
-        var columns = List.of("obj");
+        String column = "obj";
         var builder = new QueryTester.Builder(
             THREAD_POOL,
             clusterService,
@@ -124,14 +125,19 @@ public class MixedVersionStorageTest extends CrateDummyClusterServiceUnitTest {
         );
         Map<String, Object> map = new HashMap<>();
         map.put("key", null);
-        builder.indexValues(columns, map);
+        builder.indexValues(column, map);
         try (var tester = builder.build()) {
             // We write NULL-s to translog since 5.10.13 (https://github.com/crate/crate/pull/18369).
             // This change introduced a regression, causing NULL values in the OBJECT(IGNORED)
             // to be persisted twice in the translog, if table had no oids.
             // We imitate translog lookup to ensure that we are not hitting JSON parsing exception when parsing the source.
-            boolean fromTranslog = true;
-            var lookup = StoredRowLookup.create(Version.V_5_4_0, tester.tableInfo(), List.of(), List.of(), fromTranslog);
+            var lookup = StoredRowLookup.create(
+                Version.V_5_4_0,
+                tester.tableInfo(),
+                List.of(),
+                List.of(),
+                new BytesArray("{\"obj\": {\"key\": null}}")
+            );
             var reader = tester.searcher().getTopReaderContext().leaves().getFirst();
             var row = lookup.getStoredRow(new ReaderContext(reader), 0);
             // Used to fail with "JsonParseException: Duplicate field 'key'".

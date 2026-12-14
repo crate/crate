@@ -24,13 +24,17 @@ package io.crate.expression.reference.doc.lucene;
 import org.apache.lucene.index.FieldInfo;
 import org.apache.lucene.index.StoredFieldVisitor;
 import org.elasticsearch.common.bytes.BytesArray;
+import org.elasticsearch.common.bytes.BytesReference;
 
 import io.crate.metadata.doc.SysColumns;
 
-public final class SourceFieldVisitor extends StoredFieldVisitor {
+public class SourceFieldVisitor extends StoredFieldVisitor {
 
-    private boolean done = false;
-    private BytesArray source;
+    protected boolean done = false;
+    protected BytesReference source;
+
+    SourceFieldVisitor() {
+    }
 
     @Override
     public Status needsField(FieldInfo fieldInfo) {
@@ -52,7 +56,33 @@ public final class SourceFieldVisitor extends StoredFieldVisitor {
         source = null;
     }
 
-    public BytesArray source() {
+    public BytesReference source() {
         return source;
+    }
+
+    static class Static extends SourceFieldVisitor {
+
+        public Static(BytesReference staticSource) {
+            this.source = staticSource;
+            this.done = true;
+        }
+
+        @Override
+        public void binaryField(FieldInfo fieldInfo, byte[] value) {
+        }
+
+        @Override
+        public Status needsField(FieldInfo fieldInfo) {
+            return Status.STOP;
+        }
+
+        @Override
+        public void reset() {
+        }
+
+        @Override
+        public String toString() {
+            return "SourceFieldVisitor.Static{" + source.utf8ToString() + "}";
+        }
     }
 }

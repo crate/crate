@@ -37,6 +37,7 @@ import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.common.compress.CompressorFactory;
 import org.elasticsearch.common.xcontent.XContentBuilder;
 import org.elasticsearch.common.xcontent.XContentFactory;
+import org.jspecify.annotations.Nullable;
 
 import io.crate.common.collections.Maps;
 import io.crate.execution.engine.fetch.ReaderContext;
@@ -69,12 +70,12 @@ public abstract class StoredRowLookup implements StoredRow {
 
 
     public static StoredRowLookup create(Version shardCreatedVersion, DocTableInfo table, List<String> partitionValues) {
-        return create(shardCreatedVersion, table, partitionValues, List.of(), false);
+        return create(shardCreatedVersion, table, partitionValues, List.of(), null);
     }
 
-    public static StoredRowLookup create(Version shardCreatedVersion, DocTableInfo table, List<String> partitionValues, List<Symbol> columns, boolean fromTranslog) {
-        if (shardCreatedVersion.before(PARTIAL_STORED_SOURCE_VERSION) || fromTranslog) {
-            return new FullStoredRowLookup(table, partitionValues, columns);
+    public static StoredRowLookup create(Version shardCreatedVersion, DocTableInfo table, List<String> partitionValues, List<Symbol> columns, @Nullable BytesReference source) {
+        if (shardCreatedVersion.before(PARTIAL_STORED_SOURCE_VERSION) || source != null) {
+            return new FullStoredRowLookup(table, partitionValues, columns, source);
         }
         return new ColumnAndStoredRowLookup(table, shardCreatedVersion, partitionValues, columns);
     }
@@ -148,11 +149,17 @@ public abstract class StoredRowLookup implements StoredRow {
 
     private static class FullStoredRowLookup extends StoredRowLookup {
 
-        private final SourceFieldVisitor fieldsVisitor = new SourceFieldVisitor();
+        private final SourceFieldVisitor fieldsVisitor;
         private final SourceParser sourceParser;
 
-        public FullStoredRowLookup(DocTableInfo table, List<String> partitionValues, List<Symbol> columns) {
+        public FullStoredRowLookup(DocTableInfo table,
+                                   List<String> partitionValues,
+                                   List<Symbol> columns,
+                                   @Nullable BytesReference source) {
             super(table, partitionValues);
+            this.fieldsVisitor = source == null
+                ? new SourceFieldVisitor()
+                : new SourceFieldVisitor.Static(source);
             this.sourceParser = new SourceParser(table.lookupNameBySourceKey(), true);
             register(columns);
         }
@@ -169,11 +176,12 @@ public abstract class StoredRowLookup implements StoredRow {
             this.parsedSource = null;
         }
 
-        // On build source map, load via StoredFieldsVisitor and pass to SourceParser
         @Override
         public Map<String, Object> asMap() {
             if (parsedSource == null) {
-                parsedSource = injectPartitionValues(sourceParser.parse(loadStoredFields()));
+                BytesReference storedFields = loadStoredFields();
+                Map<String, Object> docMap = sourceParser.parse(storedFields);
+                parsedSource = injectPartitionValues(docMap);
             }
             return parsedSource;
         }
@@ -190,7 +198,9 @@ public abstract class StoredRowLookup implements StoredRow {
                     readerContext.visitDocument(doc, fieldsVisitor);
                     docVisited = true;
                 }
-                return fieldsVisitor.source();
+                BytesReference source = fieldsVisitor.source();
+                assert source != null : "Must have source after visiting doc";
+                return source;
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
