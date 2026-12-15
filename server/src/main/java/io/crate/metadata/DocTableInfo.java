@@ -1248,7 +1248,10 @@ public final class DocTableInfo implements TableInfo, ShardedTable, StoredTable 
                 // Oid is assigned in setTable
                 newReferences.put(newColumn, newRef.withOidAndPosition(() -> OID_UNASSIGNED, positions::incrementAndGet));
             } else if (undefinedRefinement(exists.valueType(), newRef.valueType())) {
-                newReferences.put(newColumn, newRef);
+                newReferences.put(
+                    newColumn,
+                    newRef.withOidAndPosition(exists::oid, exists::position)
+                );
                 addedColumn = true;
             } else if (staleUndefined(exists.valueType(), newRef.valueType())) {
                 continue;
@@ -1327,6 +1330,8 @@ public final class DocTableInfo implements TableInfo, ShardedTable, StoredTable 
                 }
             }
         }
+        assert existingColumnOidsArePreserved(newReferences)
+            : "Adding columns must preserve the OIDs of existing columns";
         List<ColumnIdent> newPrimaryKeys;
         if (pKeyIndices.isEmpty()) {
             newPrimaryKeys = primaryKeys;
@@ -1379,6 +1384,16 @@ public final class DocTableInfo implements TableInfo, ShardedTable, StoredTable 
             supportedOperations,
             tableVersion + 1    // increment version
         );
+    }
+
+    private boolean existingColumnOidsArePreserved(Map<ColumnIdent, Reference> newReferences) {
+        for (var entry : allColumns.entrySet()) {
+            Reference newRef = newReferences.get(entry.getKey());
+            if (newRef != null && newRef.oid() != entry.getValue().oid()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

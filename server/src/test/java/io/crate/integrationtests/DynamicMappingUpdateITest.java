@@ -484,6 +484,51 @@ public class DynamicMappingUpdateITest extends IntegTestCase {
         );
     }
 
+    @Test
+    public void test_updating_dynamic_undefined_object_child_preserves_null_values() {
+        execute("CREATE TABLE t (id INT PRIMARY KEY, o OBJECT(DYNAMIC)) WITH (number_of_replicas = 0)");
+        execute("INSERT INTO t (id, o) VALUES (1, {a = NULL, k = 1}), (2, {a = NULL, k = 2})");
+        execute("REFRESH TABLE t");
+
+        execute("UPDATE t SET o['a'] = 1 WHERE id = 1");
+        execute("REFRESH TABLE t");
+
+        assertThat(execute("SELECT id, o FROM t ORDER BY id")).hasRows(
+            "1| {a=1, k=1}",
+            "2| {a=NULL, k=2}"
+        );
+    }
+
+    @Test
+    public void test_updating_dynamic_undefined_object_child_to_object_preserves_null_values() {
+        execute("CREATE TABLE t (id INT PRIMARY KEY, o OBJECT(DYNAMIC)) WITH (number_of_replicas = 0)");
+        execute("INSERT INTO t (id, o) VALUES (1, {a = NULL, k = 1}), (2, {a = NULL, k = 2})");
+        execute("REFRESH TABLE t");
+
+        execute("UPDATE t SET o['a'] = {b = 1} WHERE id = 1");
+        execute("REFRESH TABLE t");
+
+        assertThat(execute("SELECT id, o FROM t ORDER BY id")).hasRows(
+            "1| {a={b=1}, k=1}",
+            "2| {a=NULL, k=2}"
+        );
+    }
+
+    @Test
+    public void test_updating_dynamic_undefined_object_child_to_array_preserves_null_values() {
+        execute("CREATE TABLE t (id INT PRIMARY KEY, o OBJECT(DYNAMIC)) WITH (number_of_replicas = 0)");
+        execute("INSERT INTO t (id, o) VALUES (1, {a = NULL, k = 1}), (2, {a = NULL, k = 2})");
+        execute("REFRESH TABLE t");
+
+        execute("UPDATE t SET o['a'] = [1] WHERE id = 1");
+        execute("REFRESH TABLE t");
+
+        assertThat(execute("SELECT id, o FROM t ORDER BY id")).hasRows(
+            "1| {a=[1], k=1}",
+            "2| {a=NULL, k=2}"
+        );
+    }
+
 
     /// Testing a regression introduced with v6.0.0, resulting in an NPE when trying to write new entries into a
     /// nested dynamic object where null values were inserted before.
