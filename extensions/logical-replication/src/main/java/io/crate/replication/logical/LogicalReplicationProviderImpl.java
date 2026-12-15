@@ -347,6 +347,7 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
         return currentState;
     }
 
+    // todo check dependency on PublicationsStateAction
     @Override
     public PublicationsStateAction.Response publicationsState(ClusterState state,
                                                               PublicationsStateAction.Request request,
@@ -393,6 +394,7 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
         return new PublicationsStateAction.Response(metadataBuilder.build(), unknownPublications);
     }
 
+    // todo check dependency on ShardChangesAction
     @Override
     public void shardChanges(ShardChangesAction.Request request,
                              ShardId shardId,
@@ -527,6 +529,7 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
         );
     }
 
+    // todo check dependency on GetStoreMetadataAction
     @Override
     public void storeMetadata(GetStoreMetadataAction.Request request,
                               PublisherRestoreService publisherRestoreService,
