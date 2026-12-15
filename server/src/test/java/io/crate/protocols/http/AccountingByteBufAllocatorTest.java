@@ -48,18 +48,15 @@ import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderException;
-import io.netty.handler.codec.PrematureChannelClosureException;
 import io.netty.handler.codec.http.DefaultHttpContent;
 import io.netty.handler.codec.http.DefaultHttpRequest;
 import io.netty.handler.codec.http.DefaultLastHttpContent;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpContent;
-import io.netty.handler.codec.http.HttpContentDecompressor;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpHeaderValues;
 import io.netty.handler.codec.http.HttpMethod;
-import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpRequest;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
@@ -84,10 +81,12 @@ public class AccountingByteBufAllocatorTest {
     }
 
     private EmbeddedChannel newChannel() {
+        CircuitBreakingRejectionHandler rejectionHandler = new CircuitBreakingRejectionHandler();
         EmbeddedChannel channel = new EmbeddedChannel(
-            new HttpContentDecompressor(0),
-            new CircuitBreakingRejectionHandler(),
-            new HttpObjectAggregator(Integer.MAX_VALUE)
+            rejectionHandler.gate(),
+            new RejectableHttpContentDecompressor(0),
+            rejectionHandler,
+            new RejectableHttpObjectAggregator(Integer.MAX_VALUE)
         );
         channel.config().setAllocator(new AccountingByteBufAllocator(channel.alloc(), () -> breaker));
         return channel;
@@ -214,12 +213,12 @@ public class AccountingByteBufAllocatorTest {
 
             otherChannel.writeInbound(request(HttpHeaderValues.GZIP));
             otherChannel.writeInbound((Object[]) second);
-            assertThatThrownBy(otherChannel::checkException)
-                .isInstanceOf(PrematureChannelClosureException.class);
+            otherChannel.checkException();
             FullHttpResponse response = otherChannel.readOutbound();
             assertThat(response.status()).isEqualTo(HttpResponseStatus.TOO_MANY_REQUESTS);
             response.release();
-            assertThat(otherChannel.isOpen()).isFalse();
+            assertThat(otherChannel.isOpen()).isTrue();
+            assertThat((Object) otherChannel.readInbound()).isNull();
             for (HttpContent chunk : second) {
                 assertThat(chunk.refCnt()).isEqualTo(0);
             }
@@ -250,15 +249,62 @@ public class AccountingByteBufAllocatorTest {
     }
 
     @Test
-    public void test_request_is_rejected_and_the_channel_closed_if_the_breaker_trips() throws Exception {
+    public void test_keep_alive_request_is_rejected_and_the_connection_kept_if_the_breaker_trips() throws Exception {
         setUp(DECOMPRESSED_SIZE / 4);
         channel.writeInbound(request(HttpHeaderValues.GZIP));
-        // Chunks after the trip are discarded. Closing the channel makes the aggregator
-        // release the partial content and raise an exception, which EmbeddedChannel records.
+        // Chunks after the trip are discarded before they are decompressed
         HttpContent[] chunks = chunks(gzip(spaces(DECOMPRESSED_SIZE)), 8);
         channel.writeInbound((Object[]) chunks);
-        assertThatThrownBy(channel::checkException)
-            .isInstanceOf(PrematureChannelClosureException.class);
+        channel.checkException();
+        for (HttpContent chunk : chunks) {
+            assertThat(chunk.refCnt()).isEqualTo(0);
+        }
+
+        FullHttpResponse response = channel.readOutbound();
+        assertThat(response.status()).isEqualTo(HttpResponseStatus.TOO_MANY_REQUESTS);
+        assertThat(response.headers().contains(HttpHeaderNames.CONNECTION)).isFalse();
+        assertThat(response.content().toString(StandardCharsets.UTF_8)).contains(AccountingByteBufAllocator.LABEL);
+        response.release();
+        assertThat((Object) channel.readOutbound()).isNull();
+        assertThat((Object) channel.readInbound()).isNull();
+        assertThat(channel.isOpen()).isTrue();
+        assertThat(breaker.getUsed()).isEqualTo(0L);
+        assertThat(breaker.getTrippedCount()).isEqualTo(1L);
+
+        // The next request on the same connection is decompressed and aggregated again
+        assertAccepted(HttpHeaderValues.GZIP, gzip(spaces(DECOMPRESSED_SIZE / 8)), DECOMPRESSED_SIZE / 8);
+        assertThat(breaker.getTrippedCount()).isEqualTo(1L);
+    }
+
+    @Test
+    public void test_request_rejected_while_decompressing_its_last_chunk_keeps_the_connection() throws Exception {
+        setUp(DECOMPRESSED_SIZE / 4);
+        channel.writeInbound(request(HttpHeaderValues.GZIP));
+        HttpContent[] chunks = chunks(gzip(spaces(DECOMPRESSED_SIZE)), 1);
+        channel.writeInbound((Object[]) chunks);
+        channel.checkException();
+        assertThat(chunks[0].refCnt()).isEqualTo(0);
+
+        FullHttpResponse response = channel.readOutbound();
+        assertThat(response.status()).isEqualTo(HttpResponseStatus.TOO_MANY_REQUESTS);
+        response.release();
+        assertThat(channel.isOpen()).isTrue();
+        assertThat(breaker.getUsed()).isEqualTo(0L);
+
+        assertAccepted(HttpHeaderValues.DEFLATE, deflate(spaces(DECOMPRESSED_SIZE / 8)), DECOMPRESSED_SIZE / 8);
+        assertThat(breaker.getTrippedCount()).isEqualTo(1L);
+    }
+
+    @Test
+    public void test_request_is_rejected_and_the_channel_closed_if_the_breaker_trips_without_keep_alive()
+            throws Exception {
+        setUp(DECOMPRESSED_SIZE / 4);
+        HttpRequest request = request(HttpHeaderValues.GZIP);
+        request.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+        channel.writeInbound(request);
+        HttpContent[] chunks = chunks(gzip(spaces(DECOMPRESSED_SIZE)), 8);
+        channel.writeInbound((Object[]) chunks);
+        channel.checkException();
         for (HttpContent chunk : chunks) {
             assertThat(chunk.refCnt()).isEqualTo(0);
         }
@@ -287,7 +333,7 @@ public class AccountingByteBufAllocatorTest {
     }
 
     @Test
-    public void test_pipelined_request_after_a_rejected_one_is_discarded() throws Exception {
+    public void test_pipelined_request_after_a_rejected_one_is_processed() throws Exception {
         setUp(DECOMPRESSED_SIZE / 4);
         List<Runnable> heldWrites = holdWrites();
 
@@ -300,20 +346,19 @@ public class AccountingByteBufAllocatorTest {
         channel.writeInbound(request(HttpHeaderValues.GZIP));
         channel.writeInbound((Object[]) rejectedChunks);
         channel.writeInbound(pipelined, pipelinedContent);
+        channel.checkException();
 
+        FullHttpRequest aggregated = channel.readInbound();
+        assertThat(aggregated.content().toString(StandardCharsets.UTF_8)).isEqualTo("{\"stmt\": \"select 1\"}");
+        aggregated.release();
         assertThat((Object) channel.readInbound()).isNull();
-        assertThat(pipelinedContent.refCnt()).isEqualTo(0);
         assertThat(heldWrites).hasSize(1);
 
         heldWrites.forEach(Runnable::run);
-        assertThatThrownBy(channel::checkException)
-            .isInstanceOf(PrematureChannelClosureException.class);
         FullHttpResponse response = channel.readOutbound();
         assertThat(response.status()).isEqualTo(HttpResponseStatus.TOO_MANY_REQUESTS);
         response.release();
-        // The pipelined request isn't answered, the client must retry it on a new connection
-        assertThat((Object) channel.readOutbound()).isNull();
-        assertThat(channel.isOpen()).isFalse();
+        assertThat(channel.isOpen()).isTrue();
         for (HttpContent chunk : rejectedChunks) {
             assertThat(chunk.refCnt()).isEqualTo(0);
         }
@@ -403,6 +448,18 @@ public class AccountingByteBufAllocatorTest {
 
         aggregated.release();
         assertThat(breaker.getUsed()).isEqualTo(0L);
+    }
+
+    private void assertAccepted(CharSequence contentEncoding, byte[] content, int decompressedSize) {
+        channel.writeInbound(request(contentEncoding));
+        channel.writeInbound((Object[]) chunks(content, 4));
+        channel.checkException();
+
+        FullHttpRequest aggregated = channel.readInbound();
+        assertThat(aggregated.content().readableBytes()).isEqualTo(decompressedSize);
+        aggregated.release();
+        assertThat(breaker.getUsed()).isEqualTo(0L);
+        assertThat((Object) channel.readOutbound()).isNull();
     }
 
     /// Holds back writes, so the channel isn't closed right after the rejection, like on a real socket.

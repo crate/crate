@@ -24,7 +24,10 @@ package io.crate.integrationtests;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
@@ -33,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.DeflaterOutputStream;
@@ -170,5 +174,88 @@ public class HttpInFlightRequestsBreakerIntegrationTest extends SQLHttpIntegrati
         assertBusy(() -> assertThat(breaker.getUsed()).isEqualTo(usedBefore));
 
         assertThat(postGzip(stmt).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void test_rejected_keep_alive_request_keeps_the_connection_for_the_next_request() throws Exception {
+        CircuitBreaker breaker = cluster().getInstance(CircuitBreakerService.class)
+            .getBreaker(CircuitBreaker.IN_FLIGHT_REQUESTS);
+        long usedBefore = breaker.getUsed();
+
+        // Random whitespace compresses poorly, so most of the body is still received after the breaker trips
+        byte[] whitespace = {' ', '\t', '\n', '\r'};
+        byte[] body = new byte[8 * 1024 * 1024];
+        for (int i = 0; i < body.length; i++) {
+            body[i] = whitespace[random().nextInt(whitespace.length)];
+        }
+        byte[] rejectedBody = gzip(body);
+        byte[] acceptedBody = gzip("{\"stmt\": \"select 1\"}".getBytes(StandardCharsets.UTF_8));
+
+        try (Socket socket = new Socket(address.getAddress(), address.getPort())) {
+            socket.setSoTimeout(30_000);
+            OutputStream out = socket.getOutputStream();
+            DataInputStream in = new DataInputStream(socket.getInputStream());
+
+            writeGzipRequest(out, rejectedBody);
+            RawResponse response = readResponse(in);
+            assertThat(response.status).isEqualTo(429);
+            assertThat(response.body).contains("http_request");
+            assertThat(response.connectionClose).isFalse();
+
+            // Sent on the same connection, after the whole rejected request
+            writeGzipRequest(out, acceptedBody);
+            response = readResponse(in);
+            assertThat(response.status).isEqualTo(200);
+            assertThat(response.body).contains("\"rows\":[[1]]");
+        }
+        assertBusy(() -> assertThat(breaker.getUsed()).isEqualTo(usedBefore));
+    }
+
+    private static void writeGzipRequest(OutputStream out, byte[] body) throws IOException {
+        String head = String.format(
+            Locale.ENGLISH,
+            "POST /_sql HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n" +
+                "Content-Encoding: gzip\r\nContent-Length: %d\r\n\r\n",
+            body.length
+        );
+        out.write(head.getBytes(StandardCharsets.US_ASCII));
+        out.write(body);
+        out.flush();
+    }
+
+    private record RawResponse(int status, boolean connectionClose, String body) {
+    }
+
+    private static RawResponse readResponse(DataInputStream in) throws IOException {
+        String statusLine = readLine(in);
+        int status = Integer.parseInt(statusLine.split(" ")[1]);
+        int contentLength = 0;
+        boolean connectionClose = false;
+        String line;
+        while (!(line = readLine(in)).isEmpty()) {
+            String lower = line.toLowerCase(Locale.ENGLISH);
+            if (lower.startsWith("content-length:")) {
+                contentLength = Integer.parseInt(line.substring("content-length:".length()).trim());
+            } else if (lower.startsWith("connection:")) {
+                connectionClose = lower.contains("close");
+            }
+        }
+        byte[] body = new byte[contentLength];
+        in.readFully(body);
+        return new RawResponse(status, connectionClose, new String(body, StandardCharsets.UTF_8));
+    }
+
+    private static String readLine(DataInputStream in) throws IOException {
+        StringBuilder line = new StringBuilder();
+        int c;
+        while ((c = in.read()) != '\n') {
+            if (c == -1) {
+                throw new IOException("Connection closed");
+            }
+            if (c != '\r') {
+                line.append((char) c);
+            }
+        }
+        return line.toString();
     }
 }

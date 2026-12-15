@@ -1185,9 +1185,9 @@ the content of compressed HTTP requests.
 The content of HTTP requests compressed with ``gzip`` or ``deflate`` (see the
 ``Content-Encoding`` header) is accounted while it is decompressed, until the
 request is processed. If decompressing a request trips the circuit breaker, the
-request is rejected with ``429 Too Many Requests`` and the connection is closed.
-Requests already sent on the same connection after the rejected one are ignored,
-and must be sent again on a new connection.
+request is rejected with ``429 Too Many Requests``. The rest of the rejected
+request is discarded, and the connection can be used for further requests,
+unless the request asked for the connection to be closed.
 
 Blob uploads are streamed, so only the part currently being decompressed is
 accounted.

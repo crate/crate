@@ -48,13 +48,19 @@ public class AccountingByteBufAllocator implements ByteBufAllocator {
         this.circuitBreaker = circuitBreaker;
     }
 
-    /// Called once a request on the channel was rejected and the channel is being closed.
+    /// Fails all heap allocations until {@link #accept()} is called, without accounting them.
     ///
-    /// Netty's decoders keep decoding content they already received, e.g. the {@code HttpContentDecompressor}
-    /// finishes decoding when the channel is closed. This content is discarded anyway, so it must
+    /// Used once a request on the channel was rejected, while Netty's decoders finish decoding content
+    /// they already received, e.g. the {@code HttpContentDecompressor} finishes decoding when the
+    /// channel is closed or the next request starts. This content is discarded anyway, so it must
     /// not trip the circuit breaker again.
     public void reject() {
         rejected = true;
+    }
+
+    /// Allows heap allocations again, after {@link #reject()}.
+    public void accept() {
+        rejected = false;
     }
 
     private ByteBuf accounted(ByteBuf buf) {

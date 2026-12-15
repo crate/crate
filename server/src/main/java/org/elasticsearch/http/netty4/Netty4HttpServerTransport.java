@@ -111,6 +111,8 @@ import io.crate.protocols.http.CircuitBreakingRejectionHandler;
 import io.crate.protocols.http.HttpAuthenticator;
 import io.crate.protocols.http.HttpBlobHandler;
 import io.crate.protocols.http.MainAndStaticFileHandler;
+import io.crate.protocols.http.RejectableHttpContentDecompressor;
+import io.crate.protocols.http.RejectableHttpObjectAggregator;
 import io.crate.protocols.ssl.SslContextProvider;
 import io.crate.protocols.ssl.SslSettings;
 import io.crate.rest.action.SqlHttpHandler;
@@ -130,7 +132,6 @@ import io.netty.channel.FixedRecvByteBufAllocator;
 import io.netty.channel.RecvByteBufAllocator;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import io.netty.handler.codec.http.HttpContentCompressor;
-import io.netty.handler.codec.http.HttpContentDecompressor;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpRequestDecoder;
@@ -602,11 +603,14 @@ public class Netty4HttpServerTransport extends AbstractLifecycleComponent implem
             pipeline.addLast("decoder", decoder);
             pipeline.addLast("encoder", new HttpResponseEncoder());
             pipeline.addLast("auth", new HttpAuthenticator(settings, authentication, roles));
-            pipeline.addLast("decoder_compress", new HttpContentDecompressor());
-            final HttpObjectAggregator aggregator = new HttpObjectAggregator(Math.toIntExact(transport.maxContentLength.getBytes()));
+            CircuitBreakingRejectionHandler breakerRejection = new CircuitBreakingRejectionHandler();
+            pipeline.addLast("breaker_rejection_gate", breakerRejection.gate());
+            pipeline.addLast("decoder_compress", new RejectableHttpContentDecompressor(0));
+            final HttpObjectAggregator aggregator = new RejectableHttpObjectAggregator(
+                Math.toIntExact(transport.maxContentLength.getBytes()));
             aggregator.setMaxCumulationBufferComponents(transport.maxCompositeBufferComponents);
             pipeline.addLast("chunked", new ChunkedWriteHandler());
-            pipeline.addLast("breaker_rejection", new CircuitBreakingRejectionHandler());
+            pipeline.addLast("breaker_rejection", breakerRejection);
             pipeline.addLast("blob_handler", new HttpBlobHandler(
                 blobService,
                 sessions,

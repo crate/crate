@@ -76,7 +76,6 @@ import io.netty.handler.codec.http.DefaultLastHttpContent;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpContent;
-import io.netty.handler.codec.http.HttpContentDecompressor;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpHeaderValues;
 import io.netty.handler.codec.http.HttpMethod;
@@ -357,11 +356,13 @@ public class HttpBlobHandlerTest extends CrateDummyClusterServiceUnitTest {
                 heldWrites.add(() -> ctx.writeAndFlush(msg, promise));
             }
         };
+        CircuitBreakingRejectionHandler rejectionHandler = new CircuitBreakingRejectionHandler();
         EmbeddedChannel channel = new EmbeddedChannel(
             holdWrites,
             new HttpAuthenticator(Settings.EMPTY, new AlwaysOKAuthentication(ROLES), ROLES),
-            new HttpContentDecompressor(0),
-            new CircuitBreakingRejectionHandler(),
+            rejectionHandler.gate(),
+            new RejectableHttpContentDecompressor(0),
+            rejectionHandler,
             new HttpBlobHandler(blobService, sessions(), ROLES)
         );
         channel.config().setAllocator(new AccountingByteBufAllocator(channel.alloc(), () -> breaker));
@@ -399,7 +400,7 @@ public class HttpBlobHandlerTest extends CrateDummyClusterServiceUnitTest {
         assertThat(heldWrites).hasSize(1);
         assertThat(channel.isOpen()).isTrue();
 
-        // Content arriving before the channel is closed must not be uploaded, even if the breaker has room again
+        // The rest of the upload must not be uploaded
         breaker.addWithoutBreaking(-limit);
         channel.writeInbound(chunks[2], chunks[3]);
         assertThat(uploadedBytes.get()).isEqualTo(uploadedBeforeTrip);
@@ -410,7 +411,8 @@ public class HttpBlobHandlerTest extends CrateDummyClusterServiceUnitTest {
         FullHttpResponse response = channel.readOutbound();
         assertThat(response.status()).isEqualTo(HttpResponseStatus.TOO_MANY_REQUESTS);
         response.release();
-        assertThat(channel.isOpen()).isFalse();
+        // The connection is kept open for the next request
+        assertThat(channel.isOpen()).isTrue();
         assertThat(breaker.getTrippedCount()).isEqualTo(1L);
         for (HttpContent chunk : chunks) {
             assertThat(chunk.refCnt()).isEqualTo(0);
