@@ -31,6 +31,7 @@ import dev.hardwood.row.StructAccessor;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.schema.SchemaNode;
 import dev.hardwood.schema.SchemaNode.PrimitiveNode;
+import io.crate.exceptions.UnsupportedFeatureException;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.Reference;
 import io.crate.parquet.exceptions.IncompatibleSchemaForParquet;
@@ -85,7 +86,7 @@ public class ParquetToCrate {
                     }
                     throw new IncompatibleSchemaForParquet(col, crateType, fileSchema.getField(fieldName));
                 }
-                default -> throw new UnsupportedOperationException("The CrateDB type " + crateType.toString()
+                default -> throw new UnsupportedFeatureException("The CrateDB type " + crateType.toString()
                         + " is not supported in the parquet foreign data wrapper");
             };
         } catch (IllegalArgumentException | ClassCastException e) {
@@ -101,7 +102,7 @@ public class ParquetToCrate {
         ColumnPolicy policy = objectType.columnPolicy();
         try {
             return switch (policy) {
-                case DYNAMIC, IGNORED -> objectType.implicitCast(accessor.getString(fqn));
+                case IGNORED -> objectType.implicitCast(accessor.getString(fqn));
                 case STRICT -> {
                     PqStruct pqStruct = accessor.getStruct(fqn);
                     if (pqStruct == null) {
@@ -117,6 +118,7 @@ public class ParquetToCrate {
                     yield result;
 
                 }
+                case DYNAMIC -> throw new UnsupportedFeatureException("Object(dynamic) is not yet supported in the parquet foreign data wrapper");
             };
         } catch (ClassCastException e) {
             throw IncompatibleSchemaForParquet.forObjectType(col, policy, fileSchema.getField(fqn));

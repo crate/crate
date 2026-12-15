@@ -240,12 +240,6 @@ below::
   cr> DROP SERVER my_parquet CASCADE;
   DROP OK, 1 row affected (... sec)
 
-.. note::
-
-   In order to query :ref:`Object column with dynamic column policy <type-object-columns-dynamic>`,
-   :ref:`conf-session-error_on_unknown_object_key` needs to be set to `false` or
-   else it will lead to an error
-
 
 ``DEFINING THE FOREIGN TABLE``
 ------------------------------
@@ -296,7 +290,7 @@ supported in the parquet foreign data wrapper.
       - ``STRING``
     * - ``IP``
       - ``INT64`` or ``STRING``
-    * - ``OBJECT (DYNAMIC)`` and ``OBJECT (IGNORED)``
+    * - ``OBJECT (IGNORED)``
       - ``JSON``
     * - ``OBJECT (STRICT)``
       - ``GROUP``
@@ -305,7 +299,13 @@ supported in the parquet foreign data wrapper.
     * - ``UUID``
       - ``UUID``
 
+.. note::
 
+   When you produce a parquet file (externally from CrateDB) to later read it
+   with the parquet foreign data wrapper, store the object either as JSON
+   (then declare it :ref:`OBJECT (IGNORED) <type-object-columns-ignored>`) or
+   as a GROUP (then declare it
+   :ref:`OBJECT (STRICT) <type-object-columns-strict>`).
 
 ``CREATE SERVER OPTIONS``
 -------------------------
