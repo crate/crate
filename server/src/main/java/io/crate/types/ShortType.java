@@ -168,6 +168,11 @@ public class ShortType extends IntegralType<Short> implements Streamer<Short>, F
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Number> storageSupport() {
         return STORAGE;
     }

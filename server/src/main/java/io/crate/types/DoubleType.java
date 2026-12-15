@@ -244,6 +244,11 @@ public class DoubleType extends NumberType<Double> implements FixedWidthType, St
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Double> storageSupport() {
         return STORAGE;
     }

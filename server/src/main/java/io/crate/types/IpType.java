@@ -228,6 +228,11 @@ public class IpType extends DataType<String> implements Streamer<String> {
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<String> storageSupport() {
         return STORAGE;
     }

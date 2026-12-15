@@ -191,6 +191,11 @@ public class UUIDType extends DataType<UUID> implements FixedWidthType, Streamer
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     @Nullable
     public StorageSupport<? super UUID> storageSupport() {
         return STORAGE;

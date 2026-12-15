@@ -22,8 +22,10 @@
 package io.crate.types;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -153,4 +155,61 @@ public class ArrayTypeTest extends DataTypeTestCase<List<Object>> {
             )
         ).isEqualTo(List.of("{\"key1\":[\"test\"]}", "{\"key2\":{\"key\":\"value\"}}"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void test_clustered_by_value_is_same_as_list_to_string_for_inner_types_using_to_string() {
+        // Routing of existing rows relies on the `List.toString()` representation
+        DataType<Object> innerType;
+        do {
+            innerType = (DataType<Object>) DataTypeTesting.randomTypeExcluding(
+                Set.of(FloatVectorType.INSTANCE_ONE, ObjectType.UNTYPED, GeoShapeType.INSTANCE));
+        } while (usesToStringClusteredByValue(innerType) == false);
+        ArrayType<Object> arrayType = new ArrayType<>(innerType);
+        ArrayType<List<Object>> nestedArrayType = new ArrayType<>(arrayType);
+        var dataGenerator = DataTypeTesting.getDataGenerator(innerType);
+
+        List<Object> values = Arrays.asList(dataGenerator.get(), null, dataGenerator.get());
+        List<List<Object>> nestedValues = Arrays.asList(values, null, List.of(), Arrays.asList((Object) null));
+
+        assertThat(arrayType.clusteredByValue().toRoutingValue(values)).isEqualTo(values.toString());
+        assertThat(arrayType.clusteredByValue().toRoutingValue(List.of())).isEqualTo("[]");
+        assertThat(nestedArrayType.clusteredByValue().toRoutingValue(nestedValues)).isEqualTo(nestedValues.toString());
+    }
+
+    @Test
+    public void test_clustered_by_value_composes_inner_type_clustered_by_value() {
+        StringType innerType = new StringType() {
+            @Override
+            public ClusteredByValue clusteredByValue() {
+                return value -> "<" + value + ">";
+            }
+        };
+        ArrayType<String> arrayType = new ArrayType<>(innerType);
+        ArrayType<List<String>> nestedArrayType = new ArrayType<>(arrayType);
+
+        assertThat(arrayType.clusteredByValue().toRoutingValue(Arrays.asList("a", null, "b")))
+            .isEqualTo("[<a>, null, <b>]");
+        assertThat(nestedArrayType.clusteredByValue().toRoutingValue(Arrays.asList(List.of("a"), null, List.of("b", "c"))))
+            .isEqualTo("[[<a>], null, [<b>, <c>]]");
+    }
+
+    @Test
+    public void test_clustered_by_value_throws_for_unsupported_inner_type() {
+        assertThatThrownBy(() -> new ArrayType<>(ObjectType.UNTYPED).clusteredByValue())
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Type `object` cannot be used as CLUSTERED BY column");
+        assertThatThrownBy(() -> new ArrayType<>(new ArrayType<>(GeoShapeType.INSTANCE)).clusteredByValue())
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Type `geo_shape` cannot be used as CLUSTERED BY column");
+    }
+
+    private static boolean usesToStringClusteredByValue(DataType<?> type) {
+        try {
+            return type.clusteredByValue() == ClusteredByValue.TO_STRING;
+        } catch (UnsupportedOperationException e) {
+            return false;
+        }
+    }
+
 }

@@ -248,6 +248,11 @@ public class FloatType extends NumberType<Float> implements Streamer<Float>, Fix
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Float> storageSupport() {
         return STORAGE;
     }

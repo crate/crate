@@ -193,6 +193,11 @@ public class DateType extends DataType<Long>
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<Long> storageSupport() {
         return STORAGE;
     }

@@ -51,10 +51,7 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
             .addTable("create table bystring (name string primary key, score double) " +
                       "clustered by (name) ")
             .addTable("create table clustered_by_only (x int) clustered by (x)")
-            .addTable("create table clustered_by_obj (o object as (a int, b int)) clustered by (o)")
-            .addTable("create table clustered_by_nested_obj (o object as (oo object as (a int, b int))) clustered by (o['oo'])")
             .addTable("create table clustered_by_obj_child (o object as (a int, b int)) clustered by (o['a'])")
-            .addTable("create table clustered_by_obj_array (o array(object as (a int, b int))) clustered by (o)")
             .addTable(
                 "create table parted (" +
                 "   id int," +
@@ -197,24 +194,6 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
             "select * from clustered_by_only where x in (10, 20)");
         assertThat(query.clusteredBy()).satisfiesExactlyInAnyOrder(isLiteral(10), isLiteral(20));
         assertThat(query.docKeys().isPresent()).isFalse();
-    }
-
-    // https://github.com/crate/crate/issues/20755
-    @Test
-    public void test_filter_on_object_clustered_by_column_does_not_extract_routing() {
-        WhereClauseOptimizer.DetailedQuery query = optimize(
-            "select * from clustered_by_obj where o = {b=2, a=1}");
-        assertThat(query.clusteredBy()).isEmpty();
-        query = optimize(
-            "select * from clustered_by_nested_obj where o['oo'] = {b=2, a=1}");
-        assertThat(query.clusteredBy()).isEmpty();
-    }
-
-    @Test
-    public void test_filter_on_object_array_clustered_by_column_does_not_extract_routing() {
-        WhereClauseOptimizer.DetailedQuery query = optimize(
-            "select * from clustered_by_obj_array where o = [{b=2, a=1}]");
-        assertThat(query.clusteredBy()).isEmpty();
     }
 
     @Test

@@ -304,6 +304,11 @@ public final class BitStringType extends DataType<BitString> implements Streamer
     }
 
     @Override
+    public ClusteredByValue clusteredByValue() {
+        return ClusteredByValue.TO_STRING;
+    }
+
+    @Override
     public StorageSupport<BitString> storageSupport() {
         return STORAGE;
     }

@@ -24,7 +24,6 @@ package io.crate.types;
 import static io.crate.execution.dml.IndexerTest.getIndexer;
 import static io.crate.execution.dml.IndexerTest.item;
 import static io.crate.testing.Asserts.assertThat;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import java.io.ByteArrayOutputStream;
@@ -319,5 +318,30 @@ public abstract class DataTypeTestCase<T> extends CrateDummyClusterServiceUnitTe
         });
         assertThat(explicitCast).isNull();
         assertThat(type.implicitCast(null)).isNull();
+    }
+
+    @Test
+    public void test_routing_value_is_stable() throws Exception {
+        DataType<T> type = getDataDef().type();
+        assumeTrue("Data type " + type + " does not support CLUSTERED BY", supportsClusteredBy(type));
+        ClusteredByValue clusteredByValue = type.clusteredByValue();
+        T value = DataTypeTesting.getDataGenerator(type).get();
+        String routing = clusteredByValue.toRoutingValue(value);
+
+        Streamer<T> streamer = type.streamer();
+        BytesStreamOutput out = new BytesStreamOutput();
+        streamer.writeValueTo(out, value);
+        T streamedValue = streamer.readValueFrom(out.bytes().streamInput());
+        assertThat(clusteredByValue.toRoutingValue(streamedValue)).isEqualTo(routing);
+        assertThat(clusteredByValue.toRoutingValue(type.implicitCast(value))).isEqualTo(routing);
+    }
+
+    private static boolean supportsClusteredBy(DataType<?> type) {
+        try {
+            type.clusteredByValue();
+            return true;
+        } catch (UnsupportedOperationException e) {
+            return false;
+        }
     }
 }
