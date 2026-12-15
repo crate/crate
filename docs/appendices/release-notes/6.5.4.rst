@@ -103,3 +103,8 @@ Fixes
   so ``CAST('{1.5}' AS INTEGER[])`` raises an error instead of truncating the
   value. An uncast literal like ``'{1,2}'`` is now a ``TEXT`` array instead of
   an ``INTEGER`` array.
+
+- Fixed an issue that caused :ref:`window functions <window-functions>` using a
+  ``RANGE BETWEEN CURRENT ROW AND ...`` frame without an ``ORDER BY`` clause to
+  exclude the rows preceding the current row from the frame. All rows of the
+  partition are now treated as peers.

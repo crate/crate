@@ -165,6 +165,20 @@ public class AggregationWindowFunctionsTest extends AbstractWindowFunctionTest {
     }
 
     @Test
+    public void test_range_current_row_frames_without_order_by_include_all_partition_rows() throws Throwable {
+        assertEvaluate(
+            "min(x) OVER(RANGE BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)",
+            new Object[]{1, 1, 1, 1, 1, 1, 1},
+            List.of(ColumnIdent.of("x")),
+            INPUT_ROWS);
+        assertEvaluate(
+            "count(x) OVER(RANGE BETWEEN CURRENT ROW AND CURRENT ROW)",
+            new Object[]{6L, 6L, 6L, 6L, 6L, 6L, 6L},
+            List.of(ColumnIdent.of("x")),
+            INPUT_ROWS);
+    }
+
+    @Test
     public void testAvgOverUnboundedFollowingFrames() throws Throwable {
         Object[] expected = new Object[]{1.6666666666666667, 2.0, 2.0, 4.0, 4.5, 5.0, null};
         assertEvaluate(
