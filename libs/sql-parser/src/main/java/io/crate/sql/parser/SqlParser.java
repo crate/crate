@@ -25,7 +25,6 @@ import static java.util.Objects.requireNonNull;
 
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
@@ -53,11 +52,13 @@ import io.crate.sql.parser.antlr.SqlBaseLexer;
 import io.crate.sql.parser.antlr.SqlBaseParser;
 import io.crate.sql.parser.antlr.SqlBaseParserBaseListener;
 import io.crate.sql.tree.Expression;
+import io.crate.sql.tree.Literal;
 import io.crate.sql.tree.LocStmt;
 import io.crate.sql.tree.MultiStatement;
 import io.crate.sql.tree.Node;
 import io.crate.sql.tree.QualifiedNameReference;
 import io.crate.sql.tree.Statement;
+import io.crate.sql.tree.StringLiteral;
 
 public class SqlParser {
 
@@ -103,12 +104,15 @@ public class SqlParser {
                 "statements",
                 sql,
                 SqlBaseParser::statements,
-                str -> (Expression) INSTANCE.invokeParser(
-                        "parameterOrLiteral",
-                        String.format(Locale.ENGLISH, "%s", stringLiteralParser.apply(str)),
-                        SqlBaseParser::parameterOrLiteral,
-                        null
-                )
+                str -> {
+                    Object parsed = stringLiteralParser.apply(str);
+                    // '{}' is ambiguous (empty array or empty object) and an empty array
+                    // literal cannot be cast to e.g. OBJECT, so keep it as text
+                    if (parsed instanceof List<?> values && values.isEmpty()) {
+                        return new StringLiteral(str);
+                    }
+                    return Literal.fromObject(parsed);
+                }
         )).statements();
     }
 
