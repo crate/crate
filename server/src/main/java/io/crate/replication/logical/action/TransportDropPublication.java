@@ -27,6 +27,7 @@ import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.ClusterStateTaskExecutor;
 import org.elasticsearch.cluster.block.ClusterBlockException;
 import org.elasticsearch.cluster.block.ClusterBlockLevel;
+import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.cluster.service.ClusterService;
 import org.elasticsearch.common.inject.Inject;
 import org.elasticsearch.threadpool.ThreadPool;
@@ -34,12 +35,12 @@ import org.elasticsearch.transport.TransportService;
 
 import io.crate.execution.ddl.AbstractDDLTransportAction;
 import io.crate.metadata.cluster.DDLClusterStateTaskExecutor;
-import io.crate.replication.logical.LogicalReplicationProvider;
+import io.crate.replication.logical.exceptions.PublicationUnknownException;
+import io.crate.replication.logical.metadata.PublicationsMetadata;
 
 public class TransportDropPublication extends AbstractDDLTransportAction<DropPublicationRequest, AcknowledgedResponse> {
 
     public static final Action ACTION = new Action();
-    private final LogicalReplicationProvider logicalReplicationProvider;
 
     public static class Action extends ActionType<AcknowledgedResponse> {
         private static final String NAME = "internal:crate:replication/logical/publication/drop";
@@ -52,8 +53,7 @@ public class TransportDropPublication extends AbstractDDLTransportAction<DropPub
     @Inject
     public TransportDropPublication(TransportService transportService,
                                     ClusterService clusterService,
-                                    ThreadPool threadPool,
-                                    LogicalReplicationProvider logicalReplicationProvider) {
+                                    ThreadPool threadPool) {
         super(ACTION.name(),
               transportService,
               clusterService,
@@ -62,7 +62,6 @@ public class TransportDropPublication extends AbstractDDLTransportAction<DropPub
               AcknowledgedResponse::new,
               AcknowledgedResponse::new,
               "drop-publication");
-        this.logicalReplicationProvider = logicalReplicationProvider;
     }
 
     @Override
@@ -70,7 +69,27 @@ public class TransportDropPublication extends AbstractDDLTransportAction<DropPub
         return new DDLClusterStateTaskExecutor<>() {
             @Override
             protected ClusterState execute(ClusterState currentState, DropPublicationRequest request) throws Exception {
-                return logicalReplicationProvider.dropPublication(currentState, request);
+                Metadata currentMetadata = currentState.metadata();
+                Metadata.Builder mdBuilder = Metadata.builder(currentMetadata);
+
+                PublicationsMetadata oldMetadata = (PublicationsMetadata) mdBuilder.getCustom(PublicationsMetadata.TYPE);
+                if (oldMetadata == null && request.ifExists() == false) {
+                    throw new PublicationUnknownException(request.name());
+                } else if (oldMetadata != null) {
+                    if (oldMetadata.publications().containsKey(request.name())) {
+
+                        PublicationsMetadata newMetadata = PublicationsMetadata.newInstance(oldMetadata);
+                        newMetadata.publications().remove(request.name());
+                        assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
+                        mdBuilder.putCustom(PublicationsMetadata.TYPE, newMetadata);
+
+                        return ClusterState.builder(currentState).metadata(mdBuilder).build();
+                    } else if (request.ifExists() == false) {
+                        throw new PublicationUnknownException(request.name());
+                    }
+                }
+
+                return currentState;
             }
         };
     }

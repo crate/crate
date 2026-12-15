@@ -65,9 +65,6 @@ import io.crate.metadata.RelationMetadata;
 import io.crate.metadata.RelationName;
 import io.crate.replication.logical.action.CreatePublicationRequest;
 import io.crate.replication.logical.action.CreateSubscriptionRequest;
-import io.crate.replication.logical.action.DropPublicationRequest;
-import io.crate.replication.logical.action.DropSubscriptionAction;
-import io.crate.replication.logical.action.DropSubscriptionRequest;
 import io.crate.replication.logical.action.GetFileChunkAction;
 import io.crate.replication.logical.action.GetStoreMetadataAction;
 import io.crate.replication.logical.action.PublicationsStateAction;
@@ -79,7 +76,6 @@ import io.crate.replication.logical.exceptions.MissingShardOperationsException;
 import io.crate.replication.logical.exceptions.PublicationAlreadyExistsException;
 import io.crate.replication.logical.exceptions.PublicationUnknownException;
 import io.crate.replication.logical.exceptions.SubscriptionAlreadyExistsException;
-import io.crate.replication.logical.exceptions.SubscriptionUnknownException;
 import io.crate.replication.logical.metadata.Publication;
 import io.crate.replication.logical.metadata.PublicationsMetadata;
 import io.crate.replication.logical.metadata.Subscription;
@@ -163,31 +159,6 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
                 throw new PublicationUnknownException(request.name());
             }
         }
-    }
-
-    @Override
-    public ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request) {
-        Metadata currentMetadata = currentState.metadata();
-        Metadata.Builder mdBuilder = Metadata.builder(currentMetadata);
-
-        PublicationsMetadata oldMetadata = (PublicationsMetadata) mdBuilder.getCustom(PublicationsMetadata.TYPE);
-        if (oldMetadata == null && request.ifExists() == false) {
-            throw new PublicationUnknownException(request.name());
-        } else if (oldMetadata != null) {
-            if (oldMetadata.publications().containsKey(request.name())) {
-
-                PublicationsMetadata newMetadata = PublicationsMetadata.newInstance(oldMetadata);
-                newMetadata.publications().remove(request.name());
-                assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
-                mdBuilder.putCustom(PublicationsMetadata.TYPE, newMetadata);
-
-                return ClusterState.builder(currentState).metadata(mdBuilder).build();
-            } else if (request.ifExists() == false) {
-                throw new PublicationUnknownException(request.name());
-            }
-        }
-
-        return currentState;
     }
 
     @Override
@@ -324,27 +295,6 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
     @Override
     public ClusterState updateSubscription(ClusterState currentState, String subscriptionName, Subscription subscription) {
         return UpdateSubscriptionAction.update(currentState, subscriptionName, subscription);
-    }
-
-    @Override
-    public ClusterState dropSubscription(ClusterState currentState, DropSubscriptionRequest request) {
-        Metadata currentMetadata = currentState.metadata();
-        Metadata.Builder mdBuilder = Metadata.builder(currentMetadata);
-
-        SubscriptionsMetadata oldMetadata = (SubscriptionsMetadata) mdBuilder.getCustom(SubscriptionsMetadata.TYPE);
-        if (oldMetadata != null && oldMetadata.subscription().containsKey(request.name())) {
-
-            SubscriptionsMetadata newMetadata = SubscriptionsMetadata.newInstance(oldMetadata);
-            var subscription = newMetadata.subscription().remove(request.name());
-            assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
-            mdBuilder.putCustom(SubscriptionsMetadata.TYPE, newMetadata);
-
-            return DropSubscriptionAction.removeSubscriptionSetting(subscription.relations().keySet(), currentState, mdBuilder);
-        } else if (request.ifExists() == false) {
-            throw new SubscriptionUnknownException(request.name());
-        }
-
-        return currentState;
     }
 
     // todo check dependency on PublicationsStateAction
