@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -166,6 +167,22 @@ public class TestStatementBuilder {
             ),
             x -> assertThat(x.querySubset(sql2)).isEqualTo("SELECT 1")
         );
+    }
+
+    @Test
+    public void test_string_literals_parsed_as_arrays() {
+        // Simulates PgArrayParser: '{" ", "hello", "NULL", NULL, {"x"}}'
+        List<Object> parsed = Arrays.asList(" ", "hello", "NULL", null, List.of("x"));
+        List<LocStmt> statements = SqlParser.createStatementsForSimpleQuery("SELECT '{...}'", _ -> parsed);
+        assertThat(statements).hasSize(1);
+        assertThat(SqlFormatter.formatSql(statements.get(0).stmt()).strip())
+            .isEqualTo("SELECT [' ', 'hello', 'NULL', NULL, ['x']]");
+
+        // '{}' stays text, so it can still be cast to e.g. OBJECT
+        statements = SqlParser.createStatementsForSimpleQuery("SELECT '{}'::object", _ -> List.of());
+        assertThat(statements).hasSize(1);
+        assertThat(SqlFormatter.formatSql(statements.get(0).stmt()).strip())
+            .isEqualTo("SELECT CAST('{}' AS object)");
     }
 
     @Test
