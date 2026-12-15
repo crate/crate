@@ -108,3 +108,17 @@ Fixes
   ``RANGE BETWEEN CURRENT ROW AND ...`` frame without an ``ORDER BY`` clause to
   exclude the rows preceding the current row from the frame. All rows of the
   partition are now treated as peers.
+
+- Fixed an issue that caused correlated subqueries to ignore filters on columns
+  of the outer query if the subquery also filtered on the primary key, leading
+  to wrong results. For example, assuming ``id`` is an ``INTEGER`` primary key
+  column of ``tbl`` and ``b`` is a ``BOOLEAN`` column, e.g.::
+
+      CREATE TABLE tbl (id INTEGER PRIMARY KEY, b BOOLEAN);
+      INSERT INTO tbl VALUES (1, true);
+
+      SELECT id FROM tbl WHERE EXISTS (
+        SELECT 1 FROM tbl AS t WHERE t.id = 1 AND NOT tbl.b
+      );
+
+  The query incorrectly returned ``1`` instead of an empty result.

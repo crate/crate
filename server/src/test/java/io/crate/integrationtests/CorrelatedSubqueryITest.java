@@ -604,4 +604,18 @@ public class CorrelatedSubqueryITest extends IntegTestCase {
                     ORDER BY o.c1
                 """)).hasRows("1| 2", "2| NULL");
     }
+
+    // tracks a bug: https://github.com/crate/crate/issues/20876
+    @Test
+    public void test_correlated_subquery_with_pk_lookup_applies_filter_on_outer_column() {
+        execute("CREATE TABLE tbl (id INTEGER PRIMARY KEY, b BOOLEAN)");
+        execute("INSERT INTO tbl VALUES (1, true)");
+        execute("REFRESH TABLE tbl");
+
+        execute("SELECT id FROM tbl WHERE EXISTS (SELECT 1 FROM tbl AS t WHERE t.id = 1 AND NOT tbl.b)");
+        assertThat(response).isEmpty();
+
+        execute("SELECT id FROM tbl WHERE EXISTS (SELECT 1 FROM tbl AS t WHERE t.id = 1 AND tbl.b)");
+        assertThat(response).hasRows("1");
+    }
 }
