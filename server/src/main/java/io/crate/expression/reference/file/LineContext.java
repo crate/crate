@@ -29,7 +29,6 @@ import org.apache.lucene.util.UnicodeUtil;
 import org.elasticsearch.ElasticsearchParseException;
 import org.elasticsearch.common.bytes.BytesArray;
 import org.elasticsearch.common.compress.NotXContentException;
-import org.elasticsearch.common.xcontent.XContentType;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.execution.engine.collect.files.FileReadingIterator.LineCursor;
@@ -64,10 +63,9 @@ public class LineContext {
             if (rawSource != null) {
                 try {
                     // preserve the order of the rawSource
-                    parsedSource = (LinkedHashMap<String, Object>) XContentHelper.convertToMap(
+                    parsedSource = (LinkedHashMap<String, Object>) XContentHelper.jsonToMap(
                         new BytesArray(rawSource),
-                        true,
-                        XContentType.JSON
+                        true
                     );
                 } catch (ElasticsearchParseException | NotXContentException e) {
                     throw new RuntimeException("JSON parser error: " + e.getMessage(), e);

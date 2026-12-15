@@ -31,7 +31,6 @@ import org.elasticsearch.cluster.Diffs;
 import org.elasticsearch.common.compress.CompressedXContent;
 import org.elasticsearch.common.io.stream.StreamInput;
 import org.elasticsearch.common.io.stream.StreamOutput;
-import org.elasticsearch.common.xcontent.XContentType;
 
 import io.crate.Constants;
 import io.crate.server.xcontent.XContentHelper;
@@ -60,7 +59,7 @@ public class MappingMetadata implements Diffable<MappingMetadata> {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> sourceAsMap() throws ElasticsearchParseException {
-        Map<String, Object> mapping = XContentHelper.convertToMap(source.compressedReference(), true, XContentType.JSON);
+        Map<String, Object> mapping = XContentHelper.jsonToMap(source.compressedReference(), true);
         if (mapping.size() == 1 && mapping.containsKey(Constants.DEFAULT_MAPPING_TYPE)) {
             // the type name is the root value, reduce it
             mapping = (Map<String, Object>) mapping.get(Constants.DEFAULT_MAPPING_TYPE);

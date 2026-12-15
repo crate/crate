@@ -57,7 +57,6 @@ import org.elasticsearch.common.settings.Setting;
 import org.elasticsearch.common.settings.Setting.Property;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.xcontent.XContentParser;
-import org.elasticsearch.common.xcontent.json.JsonXContent;
 import org.elasticsearch.gateway.MetadataStateFormat;
 import org.elasticsearch.index.Index;
 import org.elasticsearch.index.shard.ShardId;
@@ -930,7 +929,7 @@ public class IndexMetadata implements Diffable<IndexMetadata> {
          **/
         @Deprecated
         public Builder putMapping(String source) {
-            putMapping(new MappingMetadata(XContentHelper.convertToMap(JsonXContent.JSON_XCONTENT, source, true)));
+            putMapping(new MappingMetadata(XContentHelper.jsonToMap(source, true)));
             return this;
         }
 
