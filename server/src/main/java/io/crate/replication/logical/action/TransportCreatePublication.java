@@ -21,33 +21,27 @@
 
 package io.crate.replication.logical.action;
 
-import java.util.Locale;
-
 import org.elasticsearch.action.ActionType;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.ClusterStateTaskExecutor;
 import org.elasticsearch.cluster.block.ClusterBlockException;
 import org.elasticsearch.cluster.block.ClusterBlockLevel;
-import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.cluster.service.ClusterService;
 import org.elasticsearch.common.inject.Inject;
 import org.elasticsearch.threadpool.ThreadPool;
 import org.elasticsearch.transport.TransportService;
 
-import io.crate.exceptions.RelationUnknown;
 import io.crate.execution.ddl.AbstractDDLTransportAction;
-import io.crate.metadata.RelationMetadata;
 import io.crate.metadata.cluster.DDLClusterStateTaskExecutor;
-import io.crate.replication.logical.exceptions.PublicationAlreadyExistsException;
-import io.crate.replication.logical.metadata.Publication;
-import io.crate.replication.logical.metadata.PublicationsMetadata;
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.role.Roles;
 
 public class TransportCreatePublication extends AbstractDDLTransportAction<CreatePublicationRequest, AcknowledgedResponse> {
 
     public static final Action ACTION = new Action();
     private final Roles roles;
+    private final LogicalReplicationProvider logicalReplicationProvider;
 
     public static class Action extends ActionType<AcknowledgedResponse> {
         private static final String NAME = "internal:crate:replication/logical/publication/create";
@@ -61,7 +55,8 @@ public class TransportCreatePublication extends AbstractDDLTransportAction<Creat
     public TransportCreatePublication(TransportService transportService,
                                       ClusterService clusterService,
                                       ThreadPool threadPool,
-                                      Roles roles) {
+                                      Roles roles,
+                                      LogicalReplicationProvider logicalReplicationProvider) {
         super(ACTION.name(),
               transportService,
               clusterService,
@@ -71,6 +66,7 @@ public class TransportCreatePublication extends AbstractDDLTransportAction<Creat
               AcknowledgedResponse::new,
               "create-publication");
         this.roles = roles;
+        this.logicalReplicationProvider = logicalReplicationProvider;
     }
 
     @Override
@@ -79,43 +75,7 @@ public class TransportCreatePublication extends AbstractDDLTransportAction<Creat
             @Override
             protected ClusterState execute(ClusterState currentState,
                                            CreatePublicationRequest request) throws Exception {
-                Metadata currentMetadata = currentState.metadata();
-                Metadata.Builder mdBuilder = Metadata.builder(currentMetadata);
-
-                var oldMetadata = (PublicationsMetadata) mdBuilder.getCustom(PublicationsMetadata.TYPE);
-                if (oldMetadata != null && oldMetadata.publications().containsKey(request.name())) {
-                    throw new PublicationAlreadyExistsException(request.name());
-                }
-
-                // Ensure publication owner exists
-                if (roles.findUser(request.owner()) == null) {
-                    throw new IllegalStateException(
-                        String.format(
-                            Locale.ENGLISH, "Publication '%s' cannot be created as the user '%s' owning the publication has been dropped.",
-                            request.name(),
-                            request.owner()
-                        )
-                    );
-                }
-
-                // Ensure tables exists
-                for (var relation : request.tables()) {
-                    RelationMetadata.Table table = currentMetadata.getRelation(relation);
-                    if (table == null) {
-                        throw new RelationUnknown(relation);
-                    }
-                }
-
-                // create a new instance of the metadata, to guarantee the cluster changed action.
-                var newMetadata = PublicationsMetadata.newInstance(oldMetadata);
-                newMetadata.publications().put(
-                    request.name(),
-                    new Publication(request.owner(), request.isForAllTables(), request.tables())
-                );
-                assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
-                mdBuilder.putCustom(PublicationsMetadata.TYPE, newMetadata);
-
-                return ClusterState.builder(currentState).metadata(mdBuilder).build();
+                return logicalReplicationProvider.createPublication(currentState, request, roles);
             }
         };
     }

@@ -21,5 +21,32 @@
 
 package io.crate.replication.logical;
 
+import org.elasticsearch.cluster.ClusterState;
+
+import io.crate.exceptions.UnsupportedFeatureException;
+import io.crate.replication.logical.action.CreatePublicationRequest;
+import io.crate.replication.logical.action.DropPublicationRequest;
+import io.crate.replication.logical.action.TransportAlterPublication;
+import io.crate.role.Roles;
+
 final class UnavailableLogicalReplicationProvider implements LogicalReplicationProvider {
+
+    @Override
+    public ClusterState createPublication(ClusterState currentState, CreatePublicationRequest request, Roles roles) {
+        throw unavailable();
+    }
+
+    @Override
+    public ClusterState alterPublication(ClusterState currentState, TransportAlterPublication.Request request) {
+        throw unavailable();
+    }
+
+    @Override
+    public ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request) {
+        throw unavailable();
+    }
+
+    private static UnsupportedFeatureException unavailable() {
+        return new UnsupportedFeatureException("Logical replication is not available in this distribution");
+    }
 }
