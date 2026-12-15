@@ -22,12 +22,18 @@
 package io.crate.replication.logical;
 
 import java.util.ServiceLoader;
+import java.util.concurrent.CompletableFuture;
 
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.cluster.ClusterState;
+import org.elasticsearch.cluster.service.ClusterService;
 
 import io.crate.replication.logical.action.CreatePublicationRequest;
+import io.crate.replication.logical.action.CreateSubscriptionRequest;
 import io.crate.replication.logical.action.DropPublicationRequest;
+import io.crate.replication.logical.action.DropSubscriptionRequest;
 import io.crate.replication.logical.action.TransportAlterPublication;
+import io.crate.replication.logical.metadata.Subscription;
 import io.crate.role.Roles;
 
 /**
@@ -48,4 +54,14 @@ public interface LogicalReplicationProvider {
     ClusterState alterPublication(ClusterState currentState, TransportAlterPublication.Request request);
 
     ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request);
+
+    CompletableFuture<AcknowledgedResponse> createSubscription(CreateSubscriptionRequest request,
+                                                               ClusterState state,
+                                                               Roles roles,
+                                                               LogicalReplicationService logicalReplicationService,
+                                                               ClusterService clusterService);
+
+    ClusterState updateSubscription(ClusterState currentState, String subscriptionName, Subscription subscription);
+
+    ClusterState dropSubscription(ClusterState currentState, DropSubscriptionRequest request);
 }

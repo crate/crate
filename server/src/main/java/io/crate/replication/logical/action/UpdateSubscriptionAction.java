@@ -45,6 +45,7 @@ import org.elasticsearch.transport.TransportService;
 
 import io.crate.common.annotations.VisibleForTesting;
 import io.crate.metadata.RelationName;
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.exceptions.SubscriptionUnknownException;
 import io.crate.replication.logical.metadata.Subscription;
 import io.crate.replication.logical.metadata.SubscriptionsMetadata;
@@ -114,15 +115,19 @@ public class UpdateSubscriptionAction extends ActionType<AcknowledgedResponse> {
     @Singleton
     public static class TransportAction extends TransportMasterNodeAction<Request, AcknowledgedResponse> {
 
+        private final LogicalReplicationProvider logicalReplicationProvider;
+
         @Inject
         public TransportAction(TransportService transportService,
                                ClusterService clusterService,
-                               ThreadPool threadPool) {
+                               ThreadPool threadPool,
+                               LogicalReplicationProvider logicalReplicationProvider) {
             super(NAME,
                   transportService,
                   clusterService,
                   threadPool,
                   Request::new);
+            this.logicalReplicationProvider = logicalReplicationProvider;
         }
 
         @Override
@@ -144,7 +149,11 @@ public class UpdateSubscriptionAction extends ActionType<AcknowledgedResponse> {
                 new AckedClusterStateUpdateTask<>(request, listener) {
                     @Override
                     public ClusterState execute(ClusterState currentState) throws Exception {
-                        return update(currentState, request.subscriptionName, request.subscription);
+                        return logicalReplicationProvider.updateSubscription(
+                            currentState,
+                            request.subscriptionName,
+                            request.subscription
+                        );
                     }
 
                     @Override
