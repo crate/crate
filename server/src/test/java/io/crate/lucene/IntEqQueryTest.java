@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 import org.junit.Test;
 
@@ -111,5 +112,15 @@ public class IntEqQueryTest extends LuceneQueryBuilderTest {
         query = convert("arr4 = [1,2,3]");
         assertThat(query).isExactlyInstanceOf(GenericFunctionQuery.class);
         assertThat(query).hasToString("(arr4 = [1, 2, 3])");
+    }
+
+    @Test
+    public void test_rangeQuery_with_exclusive_bound_at_int_limit_matches_nothing() {
+        for (String col : new String[] {"a1", "a2", "a3", "a4"}) {
+            assertThat(convert(col + " > 2147483647")).isExactlyInstanceOf(MatchNoDocsQuery.class);
+            assertThat(convert(col + " < -2147483648")).isExactlyInstanceOf(MatchNoDocsQuery.class);
+        }
+        assertThat(convert("a1 >= 2147483647")).hasToString("a1:[2147483647 TO 2147483647]");
+        assertThat(convert("a1 <= -2147483648")).hasToString("a1:[-2147483648 TO -2147483648]");
     }
 }

@@ -25,6 +25,7 @@ import java.util.List;
 
 import org.apache.lucene.document.LongPoint;
 import org.apache.lucene.document.SortedNumericDocValuesField;
+import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 
 public class LongEqQuery implements EqQuery<Long> {
@@ -48,12 +49,26 @@ public class LongEqQuery implements EqQuery<Long> {
                             boolean includeUpper,
                             boolean hasDocValues,
                             boolean isIndexed) {
-        long lower = lowerTerm == null
-            ? Long.MIN_VALUE
-            : (includeLower ? lowerTerm : lowerTerm + 1);
-        long upper = upperTerm == null
-            ? Long.MAX_VALUE
-            : (includeUpper ? upperTerm : upperTerm - 1);
+        long lower = Long.MIN_VALUE;
+        if (lowerTerm != null) {
+            lower = lowerTerm;
+            if (!includeLower) {
+                if (lower == Long.MAX_VALUE) {
+                    return new MatchNoDocsQuery("field '" + field + "' cannot be greater than Long.MAX_VALUE");
+                }
+                lower++;
+            }
+        }
+        long upper = Long.MAX_VALUE;
+        if (upperTerm != null) {
+            upper = upperTerm;
+            if (!includeUpper) {
+                if (upper == Long.MIN_VALUE) {
+                    return new MatchNoDocsQuery("field '" + field + "' cannot be less than Long.MIN_VALUE");
+                }
+                upper--;
+            }
+        }
         if (isIndexed) {
             return LongPoint.newRangeQuery(field, lower, upper);
         }

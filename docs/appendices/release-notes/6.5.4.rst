@@ -127,3 +127,9 @@ Fixes
   :ref:`MAX <aggregation-max>` aggregations on ``DOUBLE PRECISION`` and
   ``REAL`` columns to return ``NULL`` instead of ``Infinity``, ``-Infinity``
   or ``NaN`` when that was the expected result.
+
+- Fixed an issue where filtering an ``INTEGER`` or ``BIGINT`` column using
+  ``>`` with the maximum value of the type, or ``<`` with the minimum value of
+  the type, e.g. ``WHERE int_col > 2147483647``, returned all non-``NULL`` rows
+  instead of no rows. Only columns that are indexed (the default) or have the
+  column store enabled were affected.
