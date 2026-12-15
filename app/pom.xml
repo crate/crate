@@ -30,6 +30,18 @@
                 <tarball.version>${project.version}</tarball.version>
             </properties>
         </profile>
+        <profile>
+            <id>ee</id>
+            <dependencies>
+                <dependency>
+                    <groupId>io.crate</groupId>
+                    <artifactId>crate-logical-replication</artifactId>
+                    <version>${project.version}</version>
+                    <scope>runtime</scope>
+                    <optional>true</optional>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 
     <build>

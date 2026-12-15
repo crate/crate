@@ -209,6 +209,7 @@ import io.crate.protocols.postgres.PgClientFactory;
 import io.crate.protocols.postgres.PostgresNetty;
 import io.crate.protocols.ssl.SslContextProvider;
 import io.crate.protocols.ssl.SslContextProviderService;
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.LogicalReplicationService;
 import io.crate.replication.logical.LogicalReplicationSettings;
 import io.crate.replication.logical.PublicationDDLModifier;
@@ -630,6 +631,7 @@ public class Node implements Closeable {
                 logicalReplicationSettings
             );
             resourcesToClose.add(logicalReplicationService);
+            final LogicalReplicationProvider logicalReplicationProvider = LogicalReplicationProvider.load();
 
 
             LogicalReplicationSettings replicationSettings = new LogicalReplicationSettings(settings, clusterService);
@@ -852,6 +854,7 @@ public class Node implements Closeable {
                     b.bind(Authentication.class).toInstance(authentication);
                     b.bind(LogicalReplicationService.class).toInstance(logicalReplicationService);
                     b.bind(LogicalReplicationSettings.class).toInstance(logicalReplicationSettings);
+                    b.bind(LogicalReplicationProvider.class).toInstance(logicalReplicationProvider);
                     b.bind(RemoteClusters.class).toInstance(remoteClusters);
                     pluginComponents.stream().forEach(p -> b.bind((Class) p.getClass()).toInstance(p));
                     b.bind(FsHealthService.class).toInstance(fsHealthService);
