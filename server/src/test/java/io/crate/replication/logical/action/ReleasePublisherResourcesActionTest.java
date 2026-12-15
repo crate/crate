@@ -38,6 +38,7 @@ import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.transport.TransportService;
 import org.junit.Test;
 
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.repository.PublisherRestoreService;
 import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
 import io.crate.testing.SQLExecutor;
@@ -57,7 +58,8 @@ public class ReleasePublisherResourcesActionTest extends CrateDummyClusterServic
                 THREAD_POOL,
                 clusterService,
                 mock(TransportService.class),
-                mock(PublisherRestoreService.class)
+                mock(PublisherRestoreService.class),
+                mock(LogicalReplicationProvider.class)
             );
         GetStoreMetadataAction.Request request = new GetStoreMetadataAction.Request(
             UUIDs.randomBase64UUID(),

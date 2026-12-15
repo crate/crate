@@ -34,6 +34,7 @@ import org.elasticsearch.indices.IndicesService;
 import org.elasticsearch.transport.TransportService;
 import org.junit.Test;
 
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
 import io.crate.testing.SQLExecutor;
 
@@ -52,7 +53,8 @@ public class ShardChangesActionTest extends CrateDummyClusterServiceUnitTest {
                 THREAD_POOL,
                 clusterService,
                 mock(TransportService.class),
-                mock(IndicesService.class)
+                mock(IndicesService.class),
+                mock(LogicalReplicationProvider.class)
             );
         ShardChangesAction.Request request = new ShardChangesAction.Request(
             shardId,

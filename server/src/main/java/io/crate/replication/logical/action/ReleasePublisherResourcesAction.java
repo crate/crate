@@ -23,8 +23,6 @@ package io.crate.replication.logical.action;
 
 import java.io.IOException;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.elasticsearch.action.ActionType;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.action.support.single.shard.TransportSingleShardAction;
@@ -42,6 +40,7 @@ import org.elasticsearch.transport.TransportActionProxy;
 import org.elasticsearch.transport.TransportService;
 import org.jspecify.annotations.Nullable;
 
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.repository.PublisherRestoreService;
 
 public class ReleasePublisherResourcesAction extends ActionType<AcknowledgedResponse> {
@@ -61,15 +60,15 @@ public class ReleasePublisherResourcesAction extends ActionType<AcknowledgedResp
     @Singleton
     public static class TransportAction extends TransportSingleShardAction<Request, AcknowledgedResponse> {
 
-        private static final Logger LOGGER = LogManager.getLogger(TransportAction.class);
-
         private final PublisherRestoreService publisherRestoreService;
+        private final LogicalReplicationProvider logicalReplicationProvider;
 
         @Inject
         public TransportAction(ThreadPool threadPool,
                                ClusterService clusterService,
                                TransportService transportService,
-                               PublisherRestoreService publisherRestoreService) {
+                               PublisherRestoreService publisherRestoreService,
+                               LogicalReplicationProvider logicalReplicationProvider) {
             super(
                 NAME,
                 threadPool,
@@ -79,6 +78,7 @@ public class ReleasePublisherResourcesAction extends ActionType<AcknowledgedResp
                 ThreadPool.Names.SAME // operation is fairly fast
             );
             this.publisherRestoreService = publisherRestoreService;
+            this.logicalReplicationProvider = logicalReplicationProvider;
             TransportActionProxy.registerProxyAction(
                 transportService,
                 NAME,
@@ -89,11 +89,7 @@ public class ReleasePublisherResourcesAction extends ActionType<AcknowledgedResp
         @Override
         protected AcknowledgedResponse shardOperation(Request request,
                                                       ShardId shardId) throws IOException {
-            if (LOGGER.isDebugEnabled()) {
-                LOGGER.debug("Releasing resources for {} with restore-id as {}", shardId, request.restoreUUID());
-            }
-            publisherRestoreService.removeRestoreContext(request.restoreUUID());
-            return new AcknowledgedResponse(true);
+            return logicalReplicationProvider.releasePublisherResources(request, shardId, publisherRestoreService);
         }
 
         @Override
