@@ -23,9 +23,6 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -39,7 +36,6 @@ import org.elasticsearch.common.xcontent.XContent;
 import org.elasticsearch.common.xcontent.XContentParser;
 import org.elasticsearch.common.xcontent.XContentType;
 
-@SuppressWarnings("unchecked")
 public class XContentHelper {
 
     /**
@@ -127,111 +123,5 @@ public class XContentHelper {
         } catch (IOException e) {
             throw new ElasticsearchParseException("Failed to parse content to map", e);
         }
-    }
-
-    /**
-     * Updates the provided changes into the source. If the key exists in the changes, it overrides the one in source
-     * unless both are Maps, in which case it recursively updated it.
-     *
-     * @param source                 the original map to be updated
-     * @param changes                the changes to update into updated
-     * @param checkUpdatesAreUnequal should this method check if updates to the same key (that are not both maps) are
-     *                               unequal?  This is just a .equals check on the objects, but that can take some time on long strings.
-     * @return true if the source map was modified
-     */
-    public static boolean update(Map<String, Object> source, Map<String, Object> changes, boolean checkUpdatesAreUnequal) {
-        boolean modified = false;
-        for (Map.Entry<String, Object> changesEntry : changes.entrySet()) {
-            if (!source.containsKey(changesEntry.getKey())) {
-                // safe to copy, change does not exist in source
-                source.put(changesEntry.getKey(), changesEntry.getValue());
-                modified = true;
-                continue;
-            }
-            Object old = source.get(changesEntry.getKey());
-            if (old instanceof Map && changesEntry.getValue() instanceof Map) {
-                // recursive merge maps
-                modified |= update((Map<String, Object>) source.get(changesEntry.getKey()),
-                        (Map<String, Object>) changesEntry.getValue(), checkUpdatesAreUnequal && !modified);
-                continue;
-            }
-            // update the field
-            source.put(changesEntry.getKey(), changesEntry.getValue());
-            if (modified) {
-                continue;
-            }
-            if (!checkUpdatesAreUnequal) {
-                modified = true;
-                continue;
-            }
-            modified = !Objects.equals(old, changesEntry.getValue());
-        }
-        return modified;
-    }
-
-    /**
-     * Merges the defaults provided as the second parameter into the content of the first. Only does recursive merge
-     * for inner maps.
-     */
-    public static void mergeDefaults(Map<String, Object> content, Map<String, Object> defaults) {
-        for (Map.Entry<String, Object> defaultEntry : defaults.entrySet()) {
-            if (!content.containsKey(defaultEntry.getKey())) {
-                // copy it over, it does not exists in the content
-                content.put(defaultEntry.getKey(), defaultEntry.getValue());
-            } else {
-                // in the content and in the default, only merge compound ones (maps)
-                if (content.get(defaultEntry.getKey()) instanceof Map && defaultEntry.getValue() instanceof Map) {
-                    mergeDefaults((Map<String, Object>) content.get(defaultEntry.getKey()), (Map<String, Object>) defaultEntry.getValue());
-                } else if (content.get(defaultEntry.getKey()) instanceof List && defaultEntry.getValue() instanceof List) {
-                    List<Object> defaultList = (List<Object>) defaultEntry.getValue();
-                    List<Object> contentList = (List<Object>) content.get(defaultEntry.getKey());
-
-                    if (allListValuesAreMapsOfOne(defaultList) && allListValuesAreMapsOfOne(contentList)) {
-                        // all are in the form of [ {"key1" : {}}, {"key2" : {}} ], merge based on keys
-                        Map<String, Map<String, Object>> processed = new LinkedHashMap<>();
-                        for (Object o : contentList) {
-                            Map<String, Object> map = (Map<String, Object>) o;
-                            Map.Entry<String, Object> entry = map.entrySet().iterator().next();
-                            processed.put(entry.getKey(), map);
-                        }
-                        for (Object o : defaultList) {
-                            Map<String, Object> map = (Map<String, Object>) o;
-                            Map.Entry<String, Object> entry = map.entrySet().iterator().next();
-                            if (processed.containsKey(entry.getKey())) {
-                                mergeDefaults(processed.get(entry.getKey()), map);
-                            } else {
-                                // put the default entries after the content ones.
-                                processed.put(entry.getKey(), map);
-                            }
-                        }
-
-                        content.put(defaultEntry.getKey(), new ArrayList<>(processed.values()));
-                    } else {
-                        // if both are lists, simply combine them, first the defaults, then the content
-                        // just make sure not to add the same value twice
-                        List<Object> mergedList = new ArrayList<>(defaultList);
-
-                        for (Object o : contentList) {
-                            if (!mergedList.contains(o)) {
-                                mergedList.add(o);
-                            }
-                        }
-                        content.put(defaultEntry.getKey(), mergedList);
-                    }
-                }
-            }
-        }
-    }
-
-    private static boolean allListValuesAreMapsOfOne(List<Object> list) {
-        for (Object o : list) {
-            if (!(o instanceof Map)) {
-                return false;
-            }
-            if (((Map<?, ?>) o).size() != 1) {
-                return false;
-            }
-        }
-        return true;
     }
 }
