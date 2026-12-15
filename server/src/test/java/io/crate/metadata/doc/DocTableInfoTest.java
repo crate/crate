@@ -537,6 +537,56 @@ public class DocTableInfoTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
+    public void test_refining_undefined_column_preserves_oid_and_position() throws Exception {
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (o object(dynamic))");
+        DocTableInfo table = e.resolveTableInfo("tbl");
+        ColumnIdent child = ColumnIdent.of("o", "a");
+        SimpleReference undefinedChild = new SimpleReference(
+            table.ident(),
+            child,
+            RowGranularity.DOC,
+            DataTypes.UNDEFINED,
+            -1,
+            null
+        );
+        DocTableInfo tableWithUndefinedChild = table.addColumns(
+            e.nodeCtx,
+            e.fulltextAnalyzerResolver(),
+            List.of(undefinedChild),
+            new IntArrayList(),
+            Map.of()
+        );
+        Metadata metadata = clusterService.state().metadata();
+        Metadata.Builder metadataBuilder = Metadata.builder(metadata);
+        tableWithUndefinedChild.writeTo(metadata, metadataBuilder);
+        DocTableInfoFactory tableInfoFactory = new DocTableInfoFactory(e.nodeCtx);
+        tableWithUndefinedChild = tableInfoFactory.create(table.ident(), metadataBuilder.build());
+        Reference existingChild = tableWithUndefinedChild.getReference(child);
+
+        SimpleReference refinedChild = new SimpleReference(
+            table.ident(),
+            child,
+            RowGranularity.DOC,
+            DataTypes.INTEGER,
+            -1,
+            null
+        );
+        DocTableInfo refinedTable = tableWithUndefinedChild.addColumns(
+            e.nodeCtx,
+            e.fulltextAnalyzerResolver(),
+            List.of(refinedChild),
+            new IntArrayList(),
+            Map.of()
+        );
+
+        assertThat(refinedTable.getReference(child))
+            .hasType(DataTypes.INTEGER)
+            .hasOid(existingChild.oid())
+            .hasPosition(existingChild.position());
+    }
+
+    @Test
     public void test_cannot_add_child_column_without_defining_parents() throws Exception {
         SQLExecutor e = SQLExecutor.of(clusterService)
             .addTable("create table tbl (x int)");
