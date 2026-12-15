@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 
 import io.crate.collections.Maps;
-import io.crate.common.collections.Lists;
 import io.crate.metadata.ColumnIdent;
 
 public interface StoredRow {
@@ -39,7 +38,7 @@ public interface StoredRow {
         return Maps.getByPath(asMap(), path);
     }
 
-    static Object extractValue(final Map<?, ?> map, ColumnIdent columnIdent) {
-        return Maps.getByPath(map, Lists.concat(columnIdent.name(), columnIdent.path()));
+    static Object extractValue(final Map<?, ?> map, ColumnIdent column) {
+        return ColumnIdent.get(map, column);
     }
 }

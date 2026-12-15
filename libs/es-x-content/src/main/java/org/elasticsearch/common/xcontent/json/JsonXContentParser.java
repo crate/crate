@@ -95,19 +95,21 @@ public class JsonXContentParser extends AbstractXContentParser {
     @Override
     public Object objectText() throws IOException {
         JsonToken currentToken = parser.getCurrentToken();
-        if (currentToken == JsonToken.VALUE_STRING) {
-            return text();
-        } else if (currentToken == JsonToken.VALUE_NUMBER_INT || currentToken == JsonToken.VALUE_NUMBER_FLOAT) {
-            return parser.getNumberValue();
-        } else if (currentToken == JsonToken.VALUE_TRUE) {
-            return Boolean.TRUE;
-        } else if (currentToken == JsonToken.VALUE_FALSE) {
-            return Boolean.FALSE;
-        } else if (currentToken == JsonToken.VALUE_NULL) {
-            return null;
-        } else {
-            return text();
+        if (currentToken == null) {
+            currentToken = parser.nextToken();
         }
+        return switch (currentToken) {
+            case VALUE_STRING -> text();
+            case VALUE_NUMBER_INT -> parser.getNumberValue();
+            case VALUE_NUMBER_FLOAT -> parser.getNumberValue();
+            case VALUE_TRUE -> Boolean.TRUE;
+            case VALUE_FALSE -> Boolean.FALSE;
+            case VALUE_NULL -> null;
+            case START_OBJECT -> map();
+            case START_ARRAY -> list();
+            case VALUE_EMBEDDED_OBJECT -> parser.getEmbeddedObject();
+            default -> text();
+        };
     }
 
     @Override
