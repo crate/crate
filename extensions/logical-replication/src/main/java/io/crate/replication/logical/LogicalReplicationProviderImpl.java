@@ -88,12 +88,7 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
 
     private static final String CREATE_SUBSCRIPTION_SOURCE = "create-subscription";
 
-    // Loggers keep the names of the actions the code was moved from, so existing log settings still apply
-    // todo remove
-    private static final Logger PUBLICATIONS_STATE_LOGGER = LogManager.getLogger(PublicationsStateAction.class);
-    private static final Logger SHARD_CHANGES_LOGGER = LogManager.getLogger(ShardChangesAction.TransportAction.class);
-    private static final Logger STORE_METADATA_LOGGER = LogManager.getLogger(GetStoreMetadataAction.TransportAction.class);
-    private static final Logger RELEASE_RESOURCES_LOGGER = LogManager.getLogger(ReleasePublisherResourcesAction.TransportAction.class);
+    private static final Logger LOGGER = LogManager.getLogger(LogicalReplicationProviderImpl.class);
 
     @Override
     public ClusterState createPublication(ClusterState currentState, CreatePublicationRequest request, Roles roles) {
@@ -316,7 +311,7 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
 
         PublicationsMetadata publicationsMetadata = state.metadata().custom(PublicationsMetadata.TYPE);
         if (publicationsMetadata == null) {
-            PUBLICATIONS_STATE_LOGGER.trace("No publications found on remote cluster.");
+            LOGGER.trace("No publications found on remote cluster.");
             throw new IllegalStateException("Cannot build publication state, no publications found");
         }
 
@@ -359,8 +354,8 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
             // the checkpoint doesn't advance by the timeout this throws an ESTimeoutException which the caller
             // should catch and start a new poll.
 
-            if (SHARD_CHANGES_LOGGER.isTraceEnabled()) {
-                SHARD_CHANGES_LOGGER.trace("[{}] Waiting for globalCheckpoint to advance from {} to {}",
+            if (LOGGER.isTraceEnabled()) {
+                LOGGER.trace("[{}] Waiting for globalCheckpoint to advance from {} to {}",
                              shardId,
                              seqNoStats.getGlobalCheckpoint(),
                              request.fromSeqNo()
@@ -392,7 +387,7 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
                         } else {
                             assert e != null : "Exception expected if globalCheckout != " + UNASSIGNED_SEQ_NO;
                             if (e instanceof TimeoutException) {
-                                SHARD_CHANGES_LOGGER.trace("Waiting for advanced globalCheckpoint timed out", e);
+                                LOGGER.trace("Waiting for advanced globalCheckpoint timed out", e);
                                 var latestSeqNoStats = indexShard.seqNoStats();
                                 var indexService = indicesService.indexServiceSafe(shardId.getIndex());
                                 var response = new ShardChangesAction.Response(
@@ -443,8 +438,8 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
 
         // TODO: read changes from translog, see org.opensearch.replication.seqno.RemoteClusterTranslogService
 
-        if (SHARD_CHANGES_LOGGER.isTraceEnabled()) {
-            SHARD_CHANGES_LOGGER.info("[{}] Fetching changes from lucene for {} - from:{}, to:{}",
+        if (LOGGER.isTraceEnabled()) {
+            LOGGER.info("[{}] Fetching changes from lucene for {} - from:{}, to:{}",
                         shardId,
                         request.shardId(),
                         request.fromSeqNo(),
@@ -484,8 +479,8 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
     public void storeMetadata(GetStoreMetadataAction.Request request,
                               PublisherRestoreService publisherRestoreService,
                               ActionListener<GetStoreMetadataAction.Response> listener) {
-        if (STORE_METADATA_LOGGER.isTraceEnabled()) {
-            STORE_METADATA_LOGGER.trace("Processing request: " + request.toString());
+        if (LOGGER.isTraceEnabled()) {
+            LOGGER.trace("Processing request: " + request.toString());
         }
         publisherRestoreService.createRestoreContext(
             request.restoreUUID(),
@@ -529,8 +524,8 @@ public class LogicalReplicationProviderImpl implements LogicalReplicationProvide
     public AcknowledgedResponse releasePublisherResources(ReleasePublisherResourcesAction.Request request,
                                                           ShardId shardId,
                                                           PublisherRestoreService publisherRestoreService) {
-        if (RELEASE_RESOURCES_LOGGER.isDebugEnabled()) {
-            RELEASE_RESOURCES_LOGGER.debug("Releasing resources for {} with restore-id as {}", shardId, request.restoreUUID());
+        if (LOGGER.isDebugEnabled()) {
+            LOGGER.debug("Releasing resources for {} with restore-id as {}", shardId, request.restoreUUID());
         }
         publisherRestoreService.removeRestoreContext(request.restoreUUID());
         return new AcknowledgedResponse(true);
