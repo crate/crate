@@ -24,7 +24,6 @@ package io.crate.expression.reference.doc.lucene;
 import java.util.List;
 import java.util.Map;
 
-import io.crate.common.collections.Lists;
 import io.crate.common.collections.Maps;
 import io.crate.metadata.ColumnIdent;
 
@@ -39,7 +38,15 @@ public interface StoredRow {
         return Maps.getByPath(asMap(), path);
     }
 
-    static Object extractValue(final Map<?, ?> map, ColumnIdent columnIdent) {
-        return Maps.getByPath(map, Lists.concat(columnIdent.name(), columnIdent.path()));
+    static Object extractValue(final Map<?, ?> map, ColumnIdent column) {
+        Object result = map.get(column.name());
+        List<String> path = column.path();
+        if (path.isEmpty()) {
+            return result;
+        }
+        if (result == null) {
+            return null;
+        }
+        return Maps.getByPath(result, path);
     }
 }

@@ -106,7 +106,7 @@ public final class Maps {
     @Nullable
     public static Object getByPath(Object value, List<String> path) {
         if (value instanceof Map<?, ?> map) {
-            return getByPath(map, path);
+            return getByPath(map, path, 0);
         } else if (value instanceof List<?> list) {
             return getByPath(list, path, -1);
         } else {
