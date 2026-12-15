@@ -47,8 +47,7 @@ import io.crate.execution.ddl.AbstractDDLTransportAction;
 import io.crate.metadata.RelationMetadata;
 import io.crate.metadata.RelationName;
 import io.crate.metadata.cluster.DDLClusterStateTaskExecutor;
-import io.crate.replication.logical.exceptions.SubscriptionUnknownException;
-import io.crate.replication.logical.metadata.SubscriptionsMetadata;
+import io.crate.replication.logical.LogicalReplicationProvider;
 
 public class DropSubscriptionAction extends ActionType<AcknowledgedResponse> {
 
@@ -120,10 +119,13 @@ public class DropSubscriptionAction extends ActionType<AcknowledgedResponse> {
     @Singleton
     public static class TransportAction extends AbstractDDLTransportAction<DropSubscriptionRequest, AcknowledgedResponse> {
 
+        private final LogicalReplicationProvider logicalReplicationProvider;
+
         @Inject
         public TransportAction(TransportService transportService,
                                ClusterService clusterService,
-                               ThreadPool threadPool) {
+                               ThreadPool threadPool,
+                               LogicalReplicationProvider logicalReplicationProvider) {
             super(NAME,
                 transportService,
                 clusterService,
@@ -132,6 +134,7 @@ public class DropSubscriptionAction extends ActionType<AcknowledgedResponse> {
                 AcknowledgedResponse::new,
                 AcknowledgedResponse::new,
                 "drop-subscription");
+            this.logicalReplicationProvider = logicalReplicationProvider;
         }
 
         @Override
@@ -139,23 +142,7 @@ public class DropSubscriptionAction extends ActionType<AcknowledgedResponse> {
             return new DDLClusterStateTaskExecutor<>() {
                 @Override
                 protected ClusterState execute(ClusterState currentState, DropSubscriptionRequest dropSubscriptionRequest) throws Exception {
-                    Metadata currentMetadata = currentState.metadata();
-                    Metadata.Builder mdBuilder = Metadata.builder(currentMetadata);
-
-                    SubscriptionsMetadata oldMetadata = (SubscriptionsMetadata) mdBuilder.getCustom(SubscriptionsMetadata.TYPE);
-                    if (oldMetadata != null && oldMetadata.subscription().containsKey(request.name())) {
-
-                        SubscriptionsMetadata newMetadata = SubscriptionsMetadata.newInstance(oldMetadata);
-                        var subscription = newMetadata.subscription().remove(request.name());
-                        assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
-                        mdBuilder.putCustom(SubscriptionsMetadata.TYPE, newMetadata);
-
-                        return removeSubscriptionSetting(subscription.relations().keySet(), currentState, mdBuilder);
-                    } else if (request.ifExists() == false) {
-                        throw new SubscriptionUnknownException(request.name());
-                    }
-
-                    return currentState;
+                    return logicalReplicationProvider.dropSubscription(currentState, request);
                 }
             };
         }

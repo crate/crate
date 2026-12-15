@@ -21,12 +21,19 @@
 
 package io.crate.replication.logical;
 
+import java.util.concurrent.CompletableFuture;
+
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.cluster.ClusterState;
+import org.elasticsearch.cluster.service.ClusterService;
 
 import io.crate.exceptions.UnsupportedFeatureException;
 import io.crate.replication.logical.action.CreatePublicationRequest;
+import io.crate.replication.logical.action.CreateSubscriptionRequest;
 import io.crate.replication.logical.action.DropPublicationRequest;
+import io.crate.replication.logical.action.DropSubscriptionRequest;
 import io.crate.replication.logical.action.TransportAlterPublication;
+import io.crate.replication.logical.metadata.Subscription;
 import io.crate.role.Roles;
 
 final class UnavailableLogicalReplicationProvider implements LogicalReplicationProvider {
@@ -43,6 +50,25 @@ final class UnavailableLogicalReplicationProvider implements LogicalReplicationP
 
     @Override
     public ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request) {
+        throw unavailable();
+    }
+
+    @Override
+    public CompletableFuture<AcknowledgedResponse> createSubscription(CreateSubscriptionRequest request,
+                                                                      ClusterState state,
+                                                                      Roles roles,
+                                                                      LogicalReplicationService logicalReplicationService,
+                                                                      ClusterService clusterService) {
+        throw unavailable();
+    }
+
+    @Override
+    public ClusterState updateSubscription(ClusterState currentState, String subscriptionName, Subscription subscription) {
+        throw unavailable();
+    }
+
+    @Override
+    public ClusterState dropSubscription(ClusterState currentState, DropSubscriptionRequest request) {
         throw unavailable();
     }
 
