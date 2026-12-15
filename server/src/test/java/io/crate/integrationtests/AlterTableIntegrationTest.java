@@ -346,6 +346,26 @@ public class AlterTableIntegrationTest extends IntegTestCase {
     }
 
     @Test
+    public void test_rereading_partitioned_columns_after_renaming() {
+        execute("CREATE TABLE t (p INT, o OBJECT AS (x INT)) PARTITIONED BY (p, o['x']) "
+            + "WITH (number_of_replicas = 0)");
+        execute("INSERT INTO t (p, o) VALUES (1, {x = 10}), (1, {x = 20}), (2, {x = 20})");
+        execute("REFRESH TABLE t");
+
+        assertThat(execute("SELECT p, o['x'] FROM t ORDER BY p, o['x']"))
+            .hasRows("1| 10", "1| 20", "2| 20");
+
+        execute("ALTER TABLE t RENAME COLUMN p TO z");
+        execute("ALTER TABLE t RENAME COLUMN o['x'] TO o['y']");
+
+        assertThat(execute("SELECT z, o['y'] FROM t")).hasRowsInAnyOrder("1| 10", "1| 20", "2| 20");
+        assertThat(execute("SELECT z, o['y'] FROM t ORDER BY z, o['y']"))
+            .hasRows("1| 10", "1| 20", "2| 20");
+        assertThat(execute("SELECT z, count(*) FROM t GROUP BY z ORDER BY z"))
+            .hasRows("1| 2", "2| 1");
+    }
+
+    @Test
     public void test_add_sub_column_to_ignored_parent_if_table_is_not_empty_logs_warning() throws Exception {
         execute("CREATE TABLE t1 (obj object(ignored))");
         execute("INSERT INTO t1 (obj) VALUES ({a={b=21, c=22}})");
