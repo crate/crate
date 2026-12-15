@@ -108,7 +108,9 @@ public class DocKeys implements Iterable<DocKeys.DocKey> {
 
         public String getRouting(TransactionContext txnCtx, NodeContext nodeCtx, Row params, SubQueryResults subQueryResults) {
             if (clusteredByIdx >= 0) {
-                return SymbolEvaluator.evaluate(txnCtx, nodeCtx, key.get(clusteredByIdx), params, subQueryResults).toString();
+                Symbol clusteredBy = key.get(clusteredByIdx);
+                Object value = SymbolEvaluator.evaluate(txnCtx, nodeCtx, clusteredBy, params, subQueryResults);
+                return clusteredBy.valueType().clusteredByValue().toRoutingValue(value);
             }
             return getId(txnCtx, nodeCtx, params, subQueryResults);
         }

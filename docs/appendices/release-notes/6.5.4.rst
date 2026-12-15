@@ -92,3 +92,33 @@ Fixes
 - Fixed an issue causing ``INSERT... RETURNING...`` to return no results,
   if the returned object column contained an ``ARRAY(OBJECT)`` column with
   default or generated sub-columns.
+
+- Fixed an issue in the PostgreSQL simple query mode, used e.g. by ``psql``,
+  that caused array literals in PostgreSQL style passed as strings to be parsed
+  incorrectly. For example ``CAST('{" "}' AS TEXT[])`` returned an empty array,
+  ``'{"hello"}'`` was treated as a column reference and ``'{"NULL"}'``
+  resulted in a ``NULL`` instead of the text ``'NULL'``. Casting such literals
+  now behaves the same as in the extended query mode and the HTTP
+  endpoint: their elements are treated as text until cast to the target type,
+  so ``CAST('{1.5}' AS INTEGER[])`` raises an error instead of truncating the
+  value. An uncast literal like ``'{1,2}'`` is now a ``TEXT`` array instead of
+  an ``INTEGER`` array.
+
+- Fixed an issue that caused :ref:`window functions <window-functions>` using a
+  ``RANGE BETWEEN CURRENT ROW AND ...`` frame without an ``ORDER BY`` clause to
+  exclude the rows preceding the current row from the frame. All rows of the
+  partition are now treated as peers.
+
+- Fixed an issue that caused correlated subqueries to ignore filters on columns
+  of the outer query if the subquery also filtered on the primary key, leading
+  to wrong results. For example, assuming ``id`` is an ``INTEGER`` primary key
+  column of ``tbl`` and ``b`` is a ``BOOLEAN`` column, e.g.::
+
+      CREATE TABLE tbl (id INTEGER PRIMARY KEY, b BOOLEAN);
+      INSERT INTO tbl VALUES (1, true);
+
+      SELECT id FROM tbl WHERE EXISTS (
+        SELECT 1 FROM tbl AS t WHERE t.id = 1 AND NOT tbl.b
+      );
+
+  The query incorrectly returned ``1`` instead of an empty result.

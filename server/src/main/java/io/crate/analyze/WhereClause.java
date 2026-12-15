@@ -128,7 +128,8 @@ public class WhereClause {
             HashSet<String> result = HashSet.newHashSet(clusteredBy.size());
             for (Symbol symbol : clusteredBy) {
                 assert symbol instanceof Literal : "clustered by symbols must be literals";
-                result.add(((Literal<?>) symbol).value().toString());
+                Literal<?> literal = (Literal<?>) symbol;
+                result.add(literal.valueType().clusteredByValue().toRoutingValue(literal.value()));
             }
             return result;
         } else {
