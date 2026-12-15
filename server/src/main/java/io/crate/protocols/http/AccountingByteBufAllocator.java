@@ -29,12 +29,13 @@ import org.elasticsearch.common.breaker.CircuitBreakingException;
 
 import io.crate.breaker.ConcurrentRamAccounting;
 import io.crate.data.breaker.RamAccounting;
+import io.crate.netty.AccountedByteBuf;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.CompositeByteBuf;
 
 /// The allocator of HTTP channels. Accounts the capacity of heap buffers in a circuit breaker
-/// until they are released, using a {@link RamAccounting} per buffer, see {@link AccountingWrappedByteBuf}.
+/// until they are released, using a {@link RamAccounting} per buffer, see {@link AccountedByteBuf}.
 public class AccountingByteBufAllocator implements ByteBufAllocator {
 
     static final String LABEL = "http_request";
@@ -46,6 +47,13 @@ public class AccountingByteBufAllocator implements ByteBufAllocator {
     public AccountingByteBufAllocator(ByteBufAllocator delegate, Supplier<CircuitBreaker> circuitBreaker) {
         this.delegate = delegate;
         this.circuitBreaker = circuitBreaker;
+    }
+
+    public static ByteBufAllocator unaccounted(ByteBufAllocator alloc) {
+        if (alloc instanceof AccountingByteBufAllocator accounting) {
+            return accounting.delegate;
+        }
+        return alloc;
     }
 
     /// Fails all heap allocations until {@link #accept()} is called, without accounting them.
@@ -83,7 +91,7 @@ public class AccountingByteBufAllocator implements ByteBufAllocator {
             buf.release();
             throw e;
         }
-        return new AccountingWrappedByteBuf(buf, ramAccounting);
+        return AccountedByteBuf.of(buf, ramAccounting);
     }
 
     @Override

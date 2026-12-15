@@ -19,7 +19,7 @@
  * software solely pursuant to the terms of the relevant commercial agreement.
  */
 
-package io.crate.protocols.http;
+package io.crate.netty;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,11 +32,12 @@ import org.junit.Before;
 import org.junit.Test;
 
 import io.crate.breaker.ConcurrentRamAccounting;
+import io.crate.netty.AccountedByteBuf.AccountedHeapByteBuf;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.CompositeByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 
-public class AccountingWrappedByteBufTest {
+public class AccountedHeapByteBufTest {
 
     private static final PooledByteBufAllocator ALLOC = PooledByteBufAllocator.DEFAULT;
 
@@ -53,9 +54,9 @@ public class AccountingWrappedByteBufTest {
     private ByteBuf accounted(int size) {
         ByteBuf buf = ALLOC.heapBuffer(size);
         buf.writeZero(size);
-        var ramAccounting = ConcurrentRamAccounting.forCircuitBreaker(AccountingByteBufAllocator.LABEL, breaker, 0);
+        var ramAccounting = ConcurrentRamAccounting.forCircuitBreaker("test", breaker, 0);
         ramAccounting.addBytes(buf.capacity());
-        return new AccountingWrappedByteBuf(buf, ramAccounting);
+        return AccountedByteBuf.of(buf, ramAccounting);
     }
 
     @Test
@@ -72,7 +73,7 @@ public class AccountingWrappedByteBufTest {
     @Test
     public void test_additionally_accounted_bytes_are_returned() {
         ByteBuf buf = accounted(100);
-        ((AccountingWrappedByteBuf) buf).ramAccounting().addBytes(50);
+        ((AccountedHeapByteBuf) buf).ramAccounting().addBytes(50);
         assertThat(breaker.getUsed()).isEqualTo(150L);
 
         buf.release();
@@ -161,7 +162,7 @@ public class AccountingWrappedByteBufTest {
         assertThat(buf.order(ByteOrder.BIG_ENDIAN)).isSameAs(buf);
 
         ByteBuf swapped = buf.order(ByteOrder.LITTLE_ENDIAN);
-        assertThat(swapped).isInstanceOf(AccountingWrappedByteBuf.class);
+        assertThat(swapped).isInstanceOf(AccountedHeapByteBuf.class);
         swapped.release();
         assertThat(breaker.getUsed()).isEqualTo(0L);
     }

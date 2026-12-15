@@ -40,7 +40,9 @@ import org.elasticsearch.indices.breaker.NoneCircuitBreakerService;
 import org.junit.After;
 import org.junit.Test;
 
+import io.crate.netty.AccountedByteBuf.AccountedHeapByteBuf;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
@@ -100,7 +102,7 @@ public class AccountingByteBufAllocatorTest {
     public void test_heap_buffers_are_accounted_until_released() {
         setUp();
         ByteBuf buf = allocator().heapBuffer(100);
-        assertThat(buf).isInstanceOf(AccountingWrappedByteBuf.class);
+        assertThat(buf).isInstanceOf(AccountedHeapByteBuf.class);
         assertThat(breaker.getUsed()).isEqualTo(buf.capacity());
 
         buf.release();
@@ -111,7 +113,20 @@ public class AccountingByteBufAllocatorTest {
     public void test_direct_buffers_are_not_accounted() {
         setUp();
         ByteBuf buf = allocator().directBuffer(100);
-        assertThat(buf).isNotInstanceOf(AccountingWrappedByteBuf.class);
+        assertThat(buf).isNotInstanceOf(AccountedHeapByteBuf.class);
+        assertThat(breaker.getUsed()).isEqualTo(0L);
+        buf.release();
+    }
+
+    @Test
+    public void test_unaccounted_returns_the_delegate() {
+        setUp();
+        ByteBufAllocator unaccounted = AccountingByteBufAllocator.unaccounted(allocator());
+        assertThat(unaccounted).isSameAs(PooledByteBufAllocator.DEFAULT);
+        assertThat(AccountingByteBufAllocator.unaccounted(unaccounted)).isSameAs(unaccounted);
+
+        ByteBuf buf = unaccounted.heapBuffer(100);
+        assertThat(buf).isNotInstanceOf(AccountedHeapByteBuf.class);
         assertThat(breaker.getUsed()).isEqualTo(0L);
         buf.release();
     }
