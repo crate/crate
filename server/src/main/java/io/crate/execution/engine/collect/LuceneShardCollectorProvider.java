@@ -70,10 +70,10 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
     private final Supplier<String> localNodeId;
     private final LuceneQueryBuilder luceneQueryBuilder;
     private final NodeContext nodeCtx;
-    private final DocInputFactory docInputFactory;
     private final ClusterService clusterService;
 
-    private final LuceneReferenceResolver referenceResolver;
+    private record ReferenceResolverContext(LuceneReferenceResolver resolver, DocInputFactory inputFactory) {
+    }
 
     public LuceneShardCollectorProvider(LuceneQueryBuilder luceneQueryBuilder,
                                         ClusterService clusterService,
@@ -100,19 +100,20 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
         this.luceneQueryBuilder = luceneQueryBuilder;
         this.nodeCtx = nodeCtx;
         this.localNodeId = () -> clusterService.localNode().getId();
+        this.clusterService = clusterService;
+    }
+
+    private ReferenceResolverContext newReferenceResolverContext(PartitionName partitionName, DocTableInfo table) {
         // As this instance is cached but the relation name or table schema may change for the same index UUID,
         // we must not store the partition name or table info inside the instance but resolve on the fly instead.
-        PartitionName partitionName = clusterService.state().metadata().getPartitionName(indexShard.shardId().getIndexUUID());
-        DocTableInfo table = nodeCtx.schemas().getTableInfo(indexShard.shardId().getIndex());
-        this.referenceResolver = new LuceneReferenceResolver(
+        var resolver = new LuceneReferenceResolver(
             partitionName.values(),
             table.partitionedByColumns(),
             table.primaryKey(),
             indexShard.getVersionCreated(),
             table.isParentReferenceIgnored()
         );
-        this.docInputFactory = new DocInputFactory(nodeCtx, referenceResolver);
-        this.clusterService = clusterService;
+        return new ReferenceResolverContext(resolver, new DocInputFactory(nodeCtx, resolver));
     }
 
     @Override
@@ -131,6 +132,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
         IndexService indexService = sharedShardContext.indexService();
         PartitionName partitionName = clusterService.state().metadata().getPartitionName(indexShard.shardId().getIndexUUID());
         DocTableInfo table = nodeCtx.schemas().getTableInfo(indexShard.shardId().getIndex());
+        ReferenceResolverContext resolverContext = newReferenceResolverContext(partitionName, table);
         Version shardCreatedVersion = indexShard.getVersionCreated();
         LuceneQueryBuilder.Context queryContext = luceneQueryBuilder.convert(
             collectPhase.where(),
@@ -143,7 +145,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
             collectTask.killToken()::raiseIfKilled
         );
         InputFactory.Context<? extends LuceneCollectorExpression<?>> docCtx =
-            docInputFactory.extractImplementations(collectTask.txnCtx(), collectPhase);
+            resolverContext.inputFactory().extractImplementations(collectTask.txnCtx(), collectPhase);
 
         return new LuceneBatchIterator(
             searcher.item(),
@@ -161,6 +163,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
     protected BatchIterator<Row> getProjectionFusedIterator(RoutedCollectPhase normalizedPhase, CollectTask collectTask) {
         PartitionName partitionName = clusterService.state().metadata().getPartitionName(indexShard.shardId().getIndexUUID());
         DocTableInfo table = nodeCtx.schemas().getTableInfo(indexShard.shardId().getIndex());
+        ReferenceResolverContext resolverContext = newReferenceResolverContext(partitionName, table);
         var it = GroupByOptimizedIterator.tryUseTermDictionary(
             indexShard,
             normalizedPhase,
@@ -171,13 +174,13 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
         }
         it = GroupByOptimizedIterator.tryOptimizeStringKeys(
             nodeCtx.functions(),
-            referenceResolver,
+            resolverContext.resolver(),
             indexShard,
             table,
             partitionName.values(),
             luceneQueryBuilder,
             nodeCtx,
-            docInputFactory,
+            resolverContext.inputFactory(),
             normalizedPhase,
             collectTask
         );
@@ -186,12 +189,12 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
         }
         it = DocValuesGroupByOptimizedIterator.tryOptimize(
             nodeCtx.functions(),
-            referenceResolver,
+            resolverContext.resolver(),
             indexShard,
             table,
             partitionName.values(),
             luceneQueryBuilder,
-            docInputFactory,
+            resolverContext.inputFactory(),
             normalizedPhase,
             collectTask
         );
@@ -200,7 +203,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
         }
         return DocValuesAggregates.tryOptimize(
             nodeCtx.functions(),
-            referenceResolver,
+            resolverContext.resolver(),
             indexShard,
             table,
             partitionName.values(),
@@ -222,6 +225,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
         IndexService indexService = sharedShardContext.indexService();
         PartitionName partitionName = clusterService.state().metadata().getPartitionName(indexShard.shardId().getIndexUUID());
         DocTableInfo table = nodeCtx.schemas().getTableInfo(indexShard.shardId().getIndex());
+        ReferenceResolverContext resolverContext = newReferenceResolverContext(partitionName, table);
         Version shardCreatedVersion = indexShard.getVersionCreated();
         final var queryContext = luceneQueryBuilder.convert(
             phase.where(),
@@ -233,7 +237,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
             indexService.cache(),
             collectTask.killToken()::raiseIfKilled
         );
-        ctx = docInputFactory.extractImplementations(collectTask.txnCtx(), phase);
+        ctx = resolverContext.inputFactory().extractImplementations(collectTask.txnCtx(), phase);
         collectorContext = new CollectorContext(
             sharedShardContext.readerId(),
             () -> StoredRowLookup.create(shardCreatedVersion, table, partitionName.values())
@@ -256,7 +260,7 @@ public class LuceneShardCollectorProvider extends ShardCollectorProvider {
             collectTask.getRamAccounting(),
             collectorContext,
             optimizeQueryForSearchAfter,
-            LuceneSort.generate(collectTask.txnCtx(), collectorContext, phase.orderBy(), docInputFactory),
+            LuceneSort.generate(collectTask.txnCtx(), collectorContext, phase.orderBy(), resolverContext.inputFactory()),
             ctx.topLevelInputs(),
             ctx.expressions()
         );
