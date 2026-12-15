@@ -40,11 +40,17 @@ import io.crate.analyze.relations.TableRelation;
 import io.crate.common.unit.TimeValue;
 import io.crate.exceptions.JobKilledException;
 import io.crate.expression.eval.EvaluatingNormalizer;
+import io.crate.expression.operator.AndOperator;
+import io.crate.expression.predicate.NotPredicate;
+import io.crate.expression.symbol.Function;
+import io.crate.expression.symbol.OuterColumn;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.CoordinatorTxnCtx;
 import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.RelationName;
+import io.crate.metadata.RowGranularity;
+import io.crate.metadata.SimpleReference;
 import io.crate.metadata.doc.DocSchemaInfo;
 import io.crate.metadata.settings.CoordinatorSessionSettings;
 import io.crate.role.Role;
@@ -53,6 +59,7 @@ import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
 import io.crate.testing.SQLExecutor;
 import io.crate.testing.SqlExpressions;
 import io.crate.testing.T3;
+import io.crate.types.DataTypes;
 
 public class EqualityExtractorTest extends CrateDummyClusterServiceUnitTest {
 
@@ -119,6 +126,26 @@ public class EqualityExtractorTest extends CrateDummyClusterServiceUnitTest {
         Symbol query = query("x != 1");
         List<List<Symbol>> matches = analyzeExactX(query);
         assertThat(matches).isNull();
+    }
+
+    // tracks a bug: https://github.com/crate/crate/issues/20876
+    @Test
+    public void test_outer_column_is_registered_as_unknown() {
+        // x = 1 AND NOT outer_column
+        Symbol outerColumn = new OuterColumn(
+            T3.sources(List.of(T3.T1), clusterService).get(T3.T1),
+            new SimpleReference(T3.T1, ColumnIdent.of("outerColumn"), RowGranularity.DOC, DataTypes.BOOLEAN, 0, null)
+        );
+        Symbol query = AndOperator.of(
+            query("x = 1"),
+            new Function(NotPredicate.SIGNATURE, List.of(outerColumn), DataTypes.BOOLEAN)
+        );
+        EqualityExtractor.EqMatches eqMatches = ee.extractMatches(List.of(x), query, coordinatorTxnCtx, Session.TimeoutToken.noopToken());
+        assertThat(eqMatches.matches()).satisfiesExactly(
+            s -> assertThat(s).satisfiesExactly(isLiteral(1))
+        );
+        assertThat(eqMatches.unknowns())
+            .containsExactly(outerColumn);
     }
 
     @Test

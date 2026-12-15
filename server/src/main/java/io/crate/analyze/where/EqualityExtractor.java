@@ -427,6 +427,8 @@ public class EqualityExtractor {
             if (ctx.isUnderOrOperator) {
                 ctx.foundNonPKColumnUnderOr = true;
             }
+            // The value is provided by the outer relation, so it can not be used for PK lookup
+            ctx.unknowns.add(outerColumn);
             return outerColumn;
         }
 
