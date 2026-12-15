@@ -40,6 +40,7 @@ import io.crate.data.BatchIterator;
 import io.crate.data.Row;
 import io.crate.exceptions.InvalidArgumentException;
 import io.crate.exceptions.UnauthorizedException;
+import io.crate.exceptions.UnsupportedFeatureException;
 import io.crate.expression.InputFactory;
 import io.crate.expression.symbol.Literal;
 import io.crate.fdw.ServersMetadata.Server;
@@ -81,8 +82,7 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
                 create foreign table doc.taxi
                 (trip_distance double, passenger_count bigint,
                 big_car boolean, trip_type text,
-                car_id uuid, car_sensor_json object,
-                car_sensor_json_ignored_policy object(ignored),
+                car_id uuid, car_sensor_json object(ignored),
                 car_sensor object(strict) as (
                     engine_temp int,
                     outdoor_temp object(strict) as (
@@ -200,29 +200,6 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
     public void test_projects_nested_field_from_object_type_ignored_policy() throws Exception {
         Role role = Role.CRATE_USER;
         BatchIterator<Row> it = fdw.getIterator(role, server, foreignTable, txnCtx,
-                List.of(e.asSymbol("car_sensor_json_ignored_policy['engine_temp']")),
-                Literal.BOOLEAN_TRUE).get();
-        List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
-        assertThat(rows).containsExactly(
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{50},
-            new Object[]{null}
-        );
-    }
-
-    @Test
-    public void test_projects_nested_field_from_object_type_dynamic_policy() throws Exception {
-        e.getSessionSettings().setErrorOnUnknownObjectKey(false);
-        Role role = Role.CRATE_USER;
-        BatchIterator<Row> it = fdw.getIterator(role, server, foreignTable, txnCtx,
                 List.of(e.asSymbol("car_sensor_json['engine_temp']")),
                 Literal.BOOLEAN_TRUE).get();
         List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
@@ -240,7 +217,6 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
             new Object[]{null}
         );
     }
-
 
     @Test
     public void test_read_from_local_is_only_allowed_for_superusers() throws Exception {
@@ -298,34 +274,27 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
         .hasMessageMatching("Unsupported URI scheme: unsupportedURI");
     }
 
-    /*
-     * https://github.com/crate/crate/issues/20828
-     */
     @Test
-    public void test_succeeds_on_json_backed_dynamic_object_with_declared_subcolumn() throws Exception {
+    public void test_raises_on_object_dynamic() throws Exception {
         try (SQLExecutor executor = SQLExecutor.of(clusterService)
-                .addServer("pq", "parquet", "crate", options)
-                .addForeignTable("""
-                        create foreign table doc.test20828
-                        (car_sensor_json object(dynamic) as (engine_temp int))
-                        server pq;
-                        """);) {
+            .addServer("pq", "parquet", "crate", options)
+            .addForeignTable("""
+                create foreign table doc.test_obj_dynamic
+                (car_sensor_json object(dynamic) as (engine_temp int))
+                server pq;
+                """)) {
             Role role = Role.CRATE_USER;
-            BatchIterator<Row> it = fdw.getIterator(role, server, executor.resolveTableInfo("doc.test20828"), txnCtx,
+            assertThatThrownBy(() -> {
+                fdw.getIterator(
+                    role,
+                    server,
+                    executor.resolveTableInfo("doc.test_obj_dynamic"),
+                    txnCtx,
                     List.of(executor.asSymbol("car_sensor_json['engine_temp']")),
-                    executor.asSymbol("car_sensor_json['engine_temp'] = 50")).get();
-            List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
-            assertThat(rows).containsExactly(
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 },
-                    new Object[] { 50 });
+                    executor.asSymbol("car_sensor_json['engine_temp'] = 50"
+                    )).get();
+            }).isExactlyInstanceOf(UnsupportedFeatureException.class)
+                .hasMessage("Object(dynamic) is not yet supported in the parquet foreign data wrapper");
         }
     }
 
@@ -358,14 +327,14 @@ public class ParquetForeignDataWrapperTest extends CrateDummyClusterServiceUnitT
     }
 
     @Test
-    public void test_succeeds_on_dynamic_object_with_declared_subcolumns_nested_inside_strict() throws Exception {
+    public void test_succeeds_on_ignored_object_with_declared_subcolumns_nested_inside_strict() throws Exception {
         try (SQLExecutor executor = SQLExecutor.of(clusterService)
                 .addServer("pq", "parquet", "crate", options)
                 .addForeignTable("""
                         create foreign table doc.test20828 (
                             car_sensor_mixed_objects object(strict) as (
                                 engine_temp int,
-                                outdoor_temp object(dynamic) as (
+                                outdoor_temp object(ignored) as (
                                     unit text,
                                     value int
                                 )

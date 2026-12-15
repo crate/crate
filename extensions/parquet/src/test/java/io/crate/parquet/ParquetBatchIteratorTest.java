@@ -46,6 +46,7 @@ import io.crate.common.exceptions.Exceptions;
 import io.crate.data.Row;
 import io.crate.data.testing.BatchIteratorTester;
 import io.crate.data.testing.BatchIteratorTester.ResultOrder;
+import io.crate.exceptions.UnsupportedFeatureException;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.Reference;
@@ -74,8 +75,7 @@ public class ParquetBatchIteratorTest extends CrateDummyClusterServiceUnitTest {
                         create table doc.taxi
                         (trip_distance double, passenger_count bigint,
                         big_car boolean, trip_type text,
-                        car_id uuid, car_sensor_json object,
-                        car_sensor_json_ignored_policy object(ignored),
+                        car_id uuid, car_sensor_json object(ignored),
                         car_sensor object(strict) as (
                             engine_temp int,
                             outdoor_temp object(strict) as (
@@ -85,7 +85,7 @@ public class ParquetBatchIteratorTest extends CrateDummyClusterServiceUnitTest {
                         ),
                         car_sensor_mixed_objects object(strict) as (
                             engine_temp int,
-                            outdoor_temp object
+                            outdoor_temp object(ignored)
                         ),
                         tire_health array(integer), tpep_pickup_datetime timestamp without time zone,
                         taxi_start date, taxi_start_shift timestamp with time zone,
@@ -258,41 +258,10 @@ public class ParquetBatchIteratorTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
-    public void test_reads_object_dynamic() throws Exception {
-        DocTableInfo table = e.resolveTableInfo("doc.taxi");
-        List<Reference> columns = List.of(
-                table.getReadReference(ColumnIdent.of("car_sensor_json")));
-        ParquetBatchIterator it = new ParquetBatchIterator(InputFile.ofPaths(parquetFile), columns, null);
-        List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
-        assertThat(rows).containsExactly(
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { Map.ofEntries(Map.entry("engine_temp", 50), Map.entry("outdoor_temp", Map.ofEntries(Map.entry("unit", "Celsius"), Map.entry("value", 25)))) },
-                new Object[] { null });
-    }
-
-    @Test
     public void test_reads_object_with_ignored_policy() throws Exception {
         DocTableInfo table = e.resolveTableInfo("doc.taxi");
         List<Reference> columns = List.of(
-                table.getReadReference(ColumnIdent.of("car_sensor_json_ignored_policy")));
+                table.getReadReference(ColumnIdent.of("car_sensor_json")));
         ParquetBatchIterator it = new ParquetBatchIterator(InputFile.ofPaths(parquetFile), columns, null);
         List<Object[]> rows = it.toList(Row::materialize).get(10, TimeUnit.SECONDS);
         assertThat(rows).containsExactly(
@@ -765,15 +734,10 @@ public class ParquetBatchIteratorTest extends CrateDummyClusterServiceUnitTest {
                         "Column `trip_distance` has type `text` in the foreign table, but in the parquet file it has type `DOUBLE`. These are incompatible.");
     }
 
-    /*
-     * OBJECT DYNAMIC maps to the Parquet JSON type. If the data in Parquet is not
-     * stored as JSON, Hardwood will raise an unclear error
-     */
     @Test
-    public void test_raises_error_if_object_dynamic_not_stored_as_json_in_parquet() throws Exception {
-        // car_sensor is a parquet STRUCT in our test data
-        e.addTable("create table doc.taxi_wrong_data_type (car_sensor object(dynamic))");
-        DocTableInfo table = e.resolveTableInfo("doc.taxi_wrong_data_type");
+    public void test_raises_error_for_object_dynamic() throws Exception {
+        e.addTable("create table doc.taxi_obj_dynamic (car_sensor object)");
+        DocTableInfo table = e.resolveTableInfo("doc.taxi_obj_dynamic");
 
         List<Reference> columns = List.of(
                 table.getReadReference(ColumnIdent.of("car_sensor")));
@@ -784,15 +748,8 @@ public class ParquetBatchIteratorTest extends CrateDummyClusterServiceUnitTest {
             } catch (ExecutionException e) {
                 throw Exceptions.toRuntimeException(e);
             }
-        })
-                .isExactlyInstanceOf(IncompatibleSchemaForParquet.class)
-                .hasMessage(
-                        """
-                                Column `car_sensor` has type: `object` with column policy: `dynamic` in the foreign table.
-                                This type and column policy requires the column in the Parquet file to be stored as `JSON`.
-                                The column in the Parquet file has type `STRUCT`.
-                                """);
-
+        }).isExactlyInstanceOf(UnsupportedFeatureException.class)
+          .hasMessage("Object(dynamic) is not yet supported in the parquet foreign data wrapper");
     }
 
     /*

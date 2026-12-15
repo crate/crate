@@ -47,6 +47,7 @@ import io.crate.types.DataType;
 import io.crate.types.IntegerType;
 import io.crate.types.LongType;
 import io.crate.types.ObjectType;
+import io.crate.exceptions.UnsupportedFeatureException;
 
 public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFilter) {
 
@@ -76,7 +77,7 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
             return null;
         }
 
-        // DYNAMIC and IGNORED objects are physically JSON in the parquet file.
+        // IGNORED objects are physically JSON in the parquet file.
         // We cannot push predicates down because Hardwood looks for a physical subcolumn.
         // It will not find it because in the file the entire object is just a JSON byte_array.
         for (ColumnIdent parent : ref.column().parents()) {
@@ -85,8 +86,10 @@ public record Predicates(Symbol postFilter, @Nullable FilterPredicate pushdownFi
             DataType<?> dataType = readRef.valueType();
             if (dataType instanceof ObjectType o) {
                 ColumnPolicy columnPolicy = o.columnPolicy();
-                if (columnPolicy == ColumnPolicy.DYNAMIC || columnPolicy == ColumnPolicy.IGNORED) {
+                if (columnPolicy == ColumnPolicy.IGNORED) {
                     return null;
+                } else if (columnPolicy == ColumnPolicy.DYNAMIC) {
+                    throw new UnsupportedFeatureException("Object(dynamic) is not yet supported in the parquet foreign data wrapper");
                 }
             }
         }
