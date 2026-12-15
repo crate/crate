@@ -34,8 +34,6 @@ import org.elasticsearch.threadpool.ThreadPool;
 import io.crate.exceptions.UnsupportedFeatureException;
 import io.crate.replication.logical.action.CreatePublicationRequest;
 import io.crate.replication.logical.action.CreateSubscriptionRequest;
-import io.crate.replication.logical.action.DropPublicationRequest;
-import io.crate.replication.logical.action.DropSubscriptionRequest;
 import io.crate.replication.logical.action.GetFileChunkAction;
 import io.crate.replication.logical.action.GetStoreMetadataAction;
 import io.crate.replication.logical.action.PublicationsStateAction;
@@ -59,11 +57,6 @@ final class UnavailableLogicalReplicationProvider implements LogicalReplicationP
     }
 
     @Override
-    public ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request) {
-        throw unavailable();
-    }
-
-    @Override
     public CompletableFuture<AcknowledgedResponse> createSubscription(CreateSubscriptionRequest request,
                                                                       ClusterState state,
                                                                       Roles roles,
@@ -74,11 +67,6 @@ final class UnavailableLogicalReplicationProvider implements LogicalReplicationP
 
     @Override
     public ClusterState updateSubscription(ClusterState currentState, String subscriptionName, Subscription subscription) {
-        throw unavailable();
-    }
-
-    @Override
-    public ClusterState dropSubscription(ClusterState currentState, DropSubscriptionRequest request) {
         throw unavailable();
     }
 

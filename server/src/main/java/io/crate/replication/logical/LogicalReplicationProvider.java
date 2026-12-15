@@ -35,8 +35,6 @@ import org.elasticsearch.threadpool.ThreadPool;
 
 import io.crate.replication.logical.action.CreatePublicationRequest;
 import io.crate.replication.logical.action.CreateSubscriptionRequest;
-import io.crate.replication.logical.action.DropPublicationRequest;
-import io.crate.replication.logical.action.DropSubscriptionRequest;
 import io.crate.replication.logical.action.GetFileChunkAction;
 import io.crate.replication.logical.action.GetStoreMetadataAction;
 import io.crate.replication.logical.action.PublicationsStateAction;
@@ -64,8 +62,6 @@ public interface LogicalReplicationProvider {
 
     ClusterState alterPublication(ClusterState currentState, TransportAlterPublication.Request request);
 
-    ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request);
-
     CompletableFuture<AcknowledgedResponse> createSubscription(CreateSubscriptionRequest request,
                                                                ClusterState state,
                                                                Roles roles,
@@ -73,8 +69,6 @@ public interface LogicalReplicationProvider {
                                                                ClusterService clusterService);
 
     ClusterState updateSubscription(ClusterState currentState, String subscriptionName, Subscription subscription);
-
-    ClusterState dropSubscription(ClusterState currentState, DropSubscriptionRequest request);
 
     PublicationsStateAction.Response publicationsState(ClusterState state,
                                                        PublicationsStateAction.Request request,
