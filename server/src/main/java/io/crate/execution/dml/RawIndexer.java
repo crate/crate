@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.elasticsearch.Version;
-import org.elasticsearch.common.xcontent.json.JsonXContent;
 import org.elasticsearch.index.mapper.ParsedDocument;
 
 import io.crate.exceptions.ConversionException;
@@ -81,7 +80,7 @@ public class RawIndexer {
      */
     public List<Reference> collectSchemaUpdates(IndexItem item) throws IOException {
         String raw = (String) item.insertValues()[0];
-        Map<String, Object> doc = XContentHelper.convertToMap(JsonXContent.JSON_XCONTENT, raw, true);
+        Map<String, Object> doc = XContentHelper.jsonToMap(raw, true);
         currentRowIndexer = indexers.computeIfAbsent(doc.keySet(), keys -> {
             List<Reference> targetRefs = new ArrayList<>();
             for (String key : keys) {

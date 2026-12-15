@@ -35,12 +35,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.elasticsearch.common.xcontent.json.JsonXContent;
 import org.elasticsearch.ElasticsearchParseException;
-import io.crate.common.annotations.VisibleForTesting;
-import io.crate.server.xcontent.XContentHelper;
-import org.jspecify.annotations.Nullable;
 import org.elasticsearch.common.Strings;
+import org.jspecify.annotations.Nullable;
 
 import com.auth0.jwk.Jwk;
 import com.auth0.jwk.JwkException;
@@ -49,6 +46,8 @@ import com.auth0.jwk.SigningKeyNotFoundException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 
+import io.crate.common.annotations.VisibleForTesting;
+import io.crate.server.xcontent.XContentHelper;
 import io.netty.handler.codec.http.HttpHeaderNames;
 
 /**
@@ -98,7 +97,7 @@ public class CachingJwkProvider implements JwkProvider {
             URLConnection connection = openConnection(new URI(discovery).toURL(), timeout);
 
             try (InputStream in = connection.getInputStream()) {
-                Map<String, Object> config = XContentHelper.convertToMap(JsonXContent.JSON_XCONTENT, in, false);
+                Map<String, Object> config = XContentHelper.jsonToMap(in, false);
                 if (config.get("jwks_uri") instanceof String jwksUri && jwksUri.isBlank() == false) {
                     return new URI(jwksUri).toURL();
                 }

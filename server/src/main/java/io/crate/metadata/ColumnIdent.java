@@ -36,7 +36,6 @@ import org.apache.lucene.util.RamUsageEstimator;
 import org.elasticsearch.common.io.stream.StreamInput;
 import org.elasticsearch.common.io.stream.StreamOutput;
 import org.elasticsearch.common.io.stream.Writeable;
-import org.elasticsearch.common.xcontent.json.JsonXContent;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.common.StringUtils;
@@ -307,7 +306,7 @@ public abstract sealed class ColumnIdent
             if (element instanceof Map<?, ?> m) {
                 element = m.get(key);
             } else if (element instanceof String str) {
-                Map<String, Object> m = XContentHelper.convertToMap(JsonXContent.JSON_XCONTENT, str, false);
+                Map<String, Object> m = XContentHelper.jsonToMap(str, false);
                 element = m.get(key);
             } else if (element == null) {
                 return null;

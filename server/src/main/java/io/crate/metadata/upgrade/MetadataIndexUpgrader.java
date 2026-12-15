@@ -34,7 +34,6 @@ import org.elasticsearch.cluster.metadata.IndexMetadata.Builder;
 import org.elasticsearch.cluster.metadata.IndexTemplateMetadata;
 import org.elasticsearch.cluster.metadata.MappingMetadata;
 import org.elasticsearch.common.compress.CompressedXContent;
-import org.elasticsearch.common.xcontent.XContentType;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.Constants;
@@ -180,10 +179,9 @@ public class MetadataIndexUpgrader {
         addIndexColumnSources(Maps.get(oldMapping, "properties"), oldMapping, "");
 
         if (indexTemplateMetadata != null) {
-            Map<String, Object> parsedTemplateMapping = XContentHelper.convertToMap(
+            Map<String, Object> parsedTemplateMapping = XContentHelper.jsonToMap(
                 indexTemplateMetadata.mapping().compressedReference(),
-                true,
-                XContentType.JSON);
+                true);
             addIndexColumnSources(Maps.get(parsedTemplateMapping, "properties"), parsedTemplateMapping, "");
         }
     }
@@ -204,7 +202,7 @@ public class MetadataIndexUpgrader {
     }
 
     public static void populateColumnPositionsFromMapping(Map<String, Object> mapping, CompressedXContent mappingToReference) {
-        Map<String, Object> parsedTemplateMapping = XContentHelper.convertToMap(mappingToReference.compressedReference(), true, XContentType.JSON);
+        Map<String, Object> parsedTemplateMapping = XContentHelper.jsonToMap(mappingToReference.compressedReference(), true);
         populateColumnPositionsImpl(
             Maps.getOrDefault(mapping, "default", mapping),
             Maps.getOrDefault(parsedTemplateMapping, "default", parsedTemplateMapping)

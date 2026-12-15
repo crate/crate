@@ -31,7 +31,6 @@ import java.util.TreeMap;
 
 import org.elasticsearch.cluster.metadata.ColumnPositionResolver;
 import org.elasticsearch.common.compress.CompressedXContent;
-import org.elasticsearch.common.xcontent.XContentType;
 
 import io.crate.common.collections.Maps;
 import io.crate.server.xcontent.XContentHelper;
@@ -50,7 +49,7 @@ public final class IndexTemplateUpgrader {
     /// - Applies fixes for mangled properties caused by dropping sys columns
     ///
     public static Map<String, Object> updateMapping(CompressedXContent mapping) {
-        Map<String, Object> mappingSource = XContentHelper.toMap(mapping.compressedReference(), XContentType.JSON);
+        Map<String, Object> mappingSource = XContentHelper.jsonToMap(mapping.compressedReference());
         Map<String, Object> defaultMapping = Maps.get(mappingSource, "default");
         removeInvalidPropertyGeneratedByDroppingSysCols(defaultMapping);
         populateColumnPositions(defaultMapping);
