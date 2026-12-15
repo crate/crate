@@ -23,6 +23,7 @@ package io.crate.lucene;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 import org.junit.Test;
 
@@ -77,5 +78,15 @@ public class LongEqQueryTest extends LuceneQueryBuilderTest {
         query = convert("a4 <= 1");
         assertThat(query).isExactlyInstanceOf(GenericFunctionQuery.class);
         assertThat(query).hasToString("(a4 <= 1)");
+    }
+
+    @Test
+    public void test_rangeQuery_with_exclusive_bound_at_long_limit_matches_nothing() {
+        for (String col : new String[] {"a1", "a2", "a3", "a4"}) {
+            assertThat(convert(col + " > 9223372036854775807")).isExactlyInstanceOf(MatchNoDocsQuery.class);
+            assertThat(convert(col + " < '-9223372036854775808'::bigint")).isExactlyInstanceOf(MatchNoDocsQuery.class);
+        }
+        assertThat(convert("a1 >= 9223372036854775807")).hasToString("a1:[9223372036854775807 TO 9223372036854775807]");
+        assertThat(convert("a1 <= '-9223372036854775808'::bigint")).hasToString("a1:[-9223372036854775808 TO -9223372036854775808]");
     }
 }

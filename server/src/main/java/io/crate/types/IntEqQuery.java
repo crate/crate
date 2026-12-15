@@ -25,6 +25,7 @@ import java.util.List;
 
 import org.apache.lucene.document.IntPoint;
 import org.apache.lucene.document.SortedNumericDocValuesField;
+import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 
 public class IntEqQuery implements EqQuery<Number> {
@@ -50,11 +51,23 @@ public class IntEqQuery implements EqQuery<Number> {
                             boolean isIndexed) {
         int lower = Integer.MIN_VALUE;
         if (lowerTerm != null) {
-            lower = includeLower ? lowerTerm.intValue() : lowerTerm.intValue() + 1;
+            lower = lowerTerm.intValue();
+            if (!includeLower) {
+                if (lower == Integer.MAX_VALUE) {
+                    return new MatchNoDocsQuery("field '" + field + "' cannot be greater than Integer.MAX_VALUE");
+                }
+                lower++;
+            }
         }
         int upper = Integer.MAX_VALUE;
         if (upperTerm != null) {
-            upper = includeUpper ? upperTerm.intValue() : upperTerm.intValue() - 1;
+            upper = upperTerm.intValue();
+            if (!includeUpper) {
+                if (upper == Integer.MIN_VALUE) {
+                    return new MatchNoDocsQuery("field '" + field + "' cannot be less than Integer.MIN_VALUE");
+                }
+                upper--;
+            }
         }
         if (isIndexed) {
             return IntPoint.newRangeQuery(field, lower, upper);
