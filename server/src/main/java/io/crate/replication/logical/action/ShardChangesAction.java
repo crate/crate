@@ -90,6 +90,7 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
 
         @Override
         protected Response shardOperation(Request request, ShardId shardId) throws IOException {
+            // todo check if still needed
             throw new UnsupportedOperationException();
         }
 
