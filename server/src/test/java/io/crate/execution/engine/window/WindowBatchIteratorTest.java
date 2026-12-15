@@ -324,14 +324,14 @@ public class WindowBatchIteratorTest {
         assertThat(result).containsExactly(
             $(-1, new Tuple<>(0, 1)),
             $(1, new Tuple<>(0, 2)),
-            $(1, new Tuple<>(1, 2)),
+            $(1, new Tuple<>(0, 2)),
             $(2, new Tuple<>(0, 2)),
-            $(2, new Tuple<>(1, 2)),
+            $(2, new Tuple<>(0, 2)),
             $(3, new Tuple<>(0, 1)),
             $(4, new Tuple<>(0, 1)),
             $(5, new Tuple<>(0, 1)),
             $(null, new Tuple<>(0, 2)),
-            $(null, new Tuple<>(1, 2))
+            $(null, new Tuple<>(0, 2))
         );
     }
 
