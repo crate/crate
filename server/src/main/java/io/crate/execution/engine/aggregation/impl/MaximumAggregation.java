@@ -115,7 +115,7 @@ public abstract class MaximumAggregation extends AggregationFunction<Object, Obj
         public MutableLong apply(RamAccounting ramAccounting, int doc, MutableLong state) throws IOException {
             if (values.advanceExact(doc) && values.docValueCount() == 1) {
                 long value = values.nextValue();
-                if (value >= state.value()) {
+                if (!state.hasValue() || value > state.value()) {
                     state.setValue(value);
                 }
             }
@@ -157,7 +157,7 @@ public abstract class MaximumAggregation extends AggregationFunction<Object, Obj
         public MutableDouble apply(RamAccounting ramAccounting, int doc, MutableDouble state) throws IOException {
             if (values.advanceExact(doc) && values.docValueCount() == 1) {
                 double value = NumericUtils.sortableLongToDouble(values.nextValue());
-                if (value >= state.value()) {
+                if (!state.hasValue() || Double.compare(value, state.value()) > 0) {
                     state.setValue(value);
                 }
             }
@@ -199,7 +199,7 @@ public abstract class MaximumAggregation extends AggregationFunction<Object, Obj
         public MutableFloat apply(RamAccounting ramAccounting, int doc, MutableFloat state) throws IOException {
             if (values.advanceExact(doc) && values.docValueCount() == 1) {
                 float value = NumericUtils.sortableIntToFloat((int) values.nextValue());
-                if (value >= state.value()) {
+                if (!state.hasValue() || Float.compare(value, state.value()) > 0) {
                     state.setValue(value);
                 }
             }

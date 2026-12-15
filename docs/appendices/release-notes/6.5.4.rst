@@ -122,3 +122,8 @@ Fixes
       );
 
   The query incorrectly returned ``1`` instead of an empty result.
+
+- Fixed an issue that caused :ref:`MIN <aggregation-min>` and
+  :ref:`MAX <aggregation-max>` aggregations on ``DOUBLE PRECISION`` and
+  ``REAL`` columns to return ``NULL`` instead of ``Infinity``, ``-Infinity``
+  or ``NaN`` when that was the expected result.

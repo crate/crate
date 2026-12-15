@@ -195,6 +195,30 @@ public class MinimumAggregationTest extends AggregationTestCase {
     }
 
     @Test
+    public void test_aggregate_double_special_values() throws Exception {
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.POSITIVE_INFINITY}}))
+            .isEqualTo(Double.POSITIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.NEGATIVE_INFINITY}}))
+            .isEqualTo(Double.NEGATIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.NaN}}))
+            .isEqualTo(Double.NaN);
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.NaN}, {1.0}, {Double.POSITIVE_INFINITY}}))
+            .isEqualTo(1.0);
+    }
+
+    @Test
+    public void test_aggregate_float_special_values() throws Exception {
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.POSITIVE_INFINITY}}))
+            .isEqualTo(Float.POSITIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.NEGATIVE_INFINITY}}))
+            .isEqualTo(Float.NEGATIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.NaN}}))
+            .isEqualTo(Float.NaN);
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.NaN}, {1.0f}, {Float.POSITIVE_INFINITY}}))
+            .isEqualTo(1.0f);
+    }
+
+    @Test
     public void test_min_with_byte_argument_type() throws Exception {
         assertThat(executeAggregation(DataTypes.BYTE, new Object[][]{{(byte) 1}, {(byte) 0}})).isEqualTo(((byte) 0));
     }

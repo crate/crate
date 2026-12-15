@@ -182,6 +182,30 @@ public class MaximumAggregationTest extends AggregationTestCase {
     }
 
     @Test
+    public void test_aggregate_double_special_values() throws Exception {
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.NEGATIVE_INFINITY}}))
+            .isEqualTo(Double.NEGATIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.POSITIVE_INFINITY}}))
+            .isEqualTo(Double.POSITIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{Double.NaN}}))
+            .isEqualTo(Double.NaN);
+        assertThat(executeAggregation(DataTypes.DOUBLE, new Object[][]{{1.0}, {Double.NaN}, {Double.POSITIVE_INFINITY}}))
+            .isEqualTo(Double.NaN);
+    }
+
+    @Test
+    public void test_aggregate_float_special_values() throws Exception {
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.NEGATIVE_INFINITY}}))
+            .isEqualTo(Float.NEGATIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.POSITIVE_INFINITY}}))
+            .isEqualTo(Float.POSITIVE_INFINITY);
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{Float.NaN}}))
+            .isEqualTo(Float.NaN);
+        assertThat(executeAggregation(DataTypes.FLOAT, new Object[][]{{1.0f}, {Float.NaN}, {Float.POSITIVE_INFINITY}}))
+            .isEqualTo(Float.NaN);
+    }
+
+    @Test
     public void test_aggregate_min_float() throws Exception {
         Object result = executeAggregation(DataTypes.FLOAT, new Object[][]{{- Float.MAX_VALUE}, {- Float.MAX_VALUE}});
         assertThat(result).isEqualTo((- Float.MAX_VALUE));
