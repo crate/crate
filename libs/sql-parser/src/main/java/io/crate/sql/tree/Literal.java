@@ -24,6 +24,7 @@ package io.crate.sql.tree;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public sealed interface Literal extends Expression permits
@@ -58,6 +59,13 @@ public sealed interface Literal extends Expression permits
             case Object[] arr -> {
                 ArrayList<Expression> expressions = new ArrayList<>(arr.length);
                 for (Object o : arr) {
+                    expressions.add(fromObject(o));
+                }
+                yield new ArrayLiteral(expressions);
+            }
+            case List<?> list -> {
+                ArrayList<Expression> expressions = new ArrayList<>(list.size());
+                for (Object o : list) {
                     expressions.add(fromObject(o));
                 }
                 yield new ArrayLiteral(expressions);
