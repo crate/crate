@@ -142,15 +142,11 @@ public class FrameBound implements Node {
                     return currentRowIdx;
                 }
 
-                if (pStart == currentRowIdx) {
+                // Without ORDER BY all rows of the partition are peers
+                if (pStart == currentRowIdx || cmp == null) {
                     return pStart;
-                } else {
-                    if (cmp != null) {
-                        return Math.max(pStart, findFirstPreviousPeer(rows, currentRowIdx, cmp));
-                    } else {
-                        return currentRowIdx;
-                    }
                 }
+                return Math.max(pStart, findFirstPreviousPeer(rows, currentRowIdx, cmp));
             }
 
             @Override

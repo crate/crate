@@ -81,13 +81,13 @@ public class CurrentRowFrameBoundTest {
     }
 
     @Test
-    public void test_current_row_start_in_range_mode_unordered_partition_is_row_index() {
-        int firstFrameStart = CURRENT_ROW.getStart(RANGE, 0, 3, 0, null, null, intComparator, partition);
-        assertThat(firstFrameStart).isEqualTo(0);
-        int secondFrameStart = CURRENT_ROW.getStart(RANGE, 0, 3, 1, null, null, intComparator, partition);
-        assertThat(secondFrameStart).isEqualTo(0);
-        int thirdFrameStart = CURRENT_ROW.getStart(RANGE, 0, 3, 2, null, null, intComparator, partition);
-        assertThat(thirdFrameStart).isEqualTo(2);
+    public void test_current_row_in_range_mode_without_order_by_spans_whole_partition() {
+        for (int currentRow = 0; currentRow < 3; currentRow++) {
+            assertThat(CURRENT_ROW.getStart(RANGE, 0, 3, currentRow, null, null, null, partition))
+                .isEqualTo(0);
+            assertThat(CURRENT_ROW.getEnd(RANGE, 0, 3, currentRow, null, null, null, partition))
+                .isEqualTo(3);
+        }
     }
 
     @Test
