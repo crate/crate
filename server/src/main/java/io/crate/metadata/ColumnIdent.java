@@ -38,12 +38,12 @@ import org.elasticsearch.common.io.stream.StreamOutput;
 import org.elasticsearch.common.io.stream.Writeable;
 import org.jspecify.annotations.Nullable;
 
+import io.crate.collections.Maps;
 import io.crate.common.StringUtils;
 import io.crate.common.collections.LexicographicalOrdering;
 import io.crate.common.collections.Lists;
 import io.crate.exceptions.InvalidColumnNameException;
 import io.crate.metadata.doc.SysColumns;
-import io.crate.server.xcontent.XContentHelper;
 import io.crate.sql.Identifiers;
 import io.crate.sql.tree.Expression;
 import io.crate.sql.tree.Literal;
@@ -296,32 +296,19 @@ public abstract sealed class ColumnIdent
 
     public abstract ColumnIdent getChild(String childName);
 
+
     /// Get the value in the map using the given column's name and path
     /// If an intermediate value is a JSON string it is parsed.
     public static Object get(Map<?, ?> map, ColumnIdent column) {
         Object element = map.get(column.name());
         List<String> path = column.path();
-        for (int i = 0; i < path.size(); i++) {
-            String key = path.get(i);
-            if (element instanceof Map<?, ?> m) {
-                element = m.get(key);
-            } else if (element instanceof String str) {
-                Map<String, Object> m = XContentHelper.jsonToMap(str, false);
-                element = m.get(key);
-            } else if (element == null) {
-                return null;
-            } else {
-                throw new IllegalArgumentException(String.format(
-                    Locale.ENGLISH,
-                    "Cannot lookup %s from %s in %s got %s instead of map",
-                    key,
-                    column,
-                    map,
-                    element
-                ));
-            }
+        if (path.isEmpty()) {
+            return element;
         }
-        return element;
+        if (element == null) {
+            return null;
+        }
+        return Maps.getByPath(element, path);
     }
 
     /**

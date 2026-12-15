@@ -21,6 +21,7 @@
 
 package io.crate.collections;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,6 +32,10 @@ import java.util.RandomAccess;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import org.elasticsearch.common.xcontent.DeprecationHandler;
+import org.elasticsearch.common.xcontent.NamedXContentRegistry;
+import org.elasticsearch.common.xcontent.XContentParser;
+import org.elasticsearch.common.xcontent.json.JsonXContent;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.common.StringUtils;
@@ -93,6 +98,17 @@ public final class Maps {
     }
 
     @Nullable
+    private static Object parseJson(String json) {
+        try {
+            XContentParser parser = JsonXContent.JSON_XCONTENT.createParser(
+                NamedXContentRegistry.EMPTY, DeprecationHandler.THROW_UNSUPPORTED_OPERATION, json);
+            return parser.objectText();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    @Nullable
     public static Object getByPath(Map<String, Object> map, String path) {
         assert path != null : "path should not be null";
         return getByPath(map, StringUtils.splitToList('.', path));
@@ -105,8 +121,11 @@ public final class Maps {
 
     @Nullable
     public static Object getByPath(Object value, List<String> path) {
+        if (value instanceof String str) {
+            value = parseJson(str);
+        }
         if (value instanceof Map<?, ?> map) {
-            return getByPath(map, path);
+            return getByPath(map, path, 0);
         } else if (value instanceof List<?> list) {
             return getByPath(list, path, -1);
         } else {
@@ -122,7 +141,11 @@ public final class Maps {
             Object val = map.get(key);
             if (i + 1 == path.size()) {
                 return val;
-            } else if (val instanceof Map<?, ?> m) {
+            }
+            if (val instanceof String str) {
+                val = parseJson(str);
+            }
+            if (val instanceof Map<?, ?> m) {
                 map = m;
             } else if (val instanceof List<?> list) {
                 return getByPath(list, path, i);
