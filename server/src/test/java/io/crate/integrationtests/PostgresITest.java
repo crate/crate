@@ -1278,6 +1278,21 @@ public class PostgresITest extends IntegTestCase {
     }
 
     @Test
+    public void test_cast_empty_array_literal_to_array_in_simple_query_mode() throws Exception {
+        var properties = new Properties();
+        properties.setProperty("user", "crate");
+        properties.setProperty("preferQueryMode", "simple");
+        try (Connection conn = DriverManager.getConnection(url(RW), properties)) {
+            ResultSet resultSet = conn.createStatement().executeQuery(
+                "SELECT '{}'::TEXT[], pg_typeof('{}'::TEXT[])");
+            assertThat(resultSet.next()).isTrue();
+            assertThat(resultSet.getArray(1).getArray()).isEqualTo(new String[0]);
+            assertThat(resultSet.getString(2)).isEqualTo("text_array");
+            assertThat(resultSet.next()).isFalse();
+        }
+    }
+
+    @Test
     public void test_original_query_appears_in_jobs_log() throws Exception {
         var properties = new Properties();
         properties.setProperty("user", "crate");
