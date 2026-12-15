@@ -23,6 +23,13 @@ package io.crate.replication.logical;
 
 import java.util.ServiceLoader;
 
+import org.elasticsearch.cluster.ClusterState;
+
+import io.crate.replication.logical.action.CreatePublicationRequest;
+import io.crate.replication.logical.action.DropPublicationRequest;
+import io.crate.replication.logical.action.TransportAlterPublication;
+import io.crate.role.Roles;
+
 /**
  * Implements the logic behind the logical replication actions.
  * The implementation is loaded via {@link ServiceLoader}. If the distribution doesn't contain one,
@@ -35,4 +42,10 @@ public interface LogicalReplicationProvider {
             .findFirst()
             .orElseGet(UnavailableLogicalReplicationProvider::new);
     }
+
+    ClusterState createPublication(ClusterState currentState, CreatePublicationRequest request, Roles roles);
+
+    ClusterState alterPublication(ClusterState currentState, TransportAlterPublication.Request request);
+
+    ClusterState dropPublication(ClusterState currentState, DropPublicationRequest request);
 }

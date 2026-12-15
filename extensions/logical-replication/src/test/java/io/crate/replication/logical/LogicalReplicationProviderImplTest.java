@@ -19,7 +19,7 @@
  * software solely pursuant to the terms of the relevant commercial agreement.
  */
 
-package io.crate.replication.logical.action;
+package io.crate.replication.logical;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,12 +31,13 @@ import org.junit.Test;
 
 import io.crate.exceptions.RelationUnknown;
 import io.crate.metadata.RelationName;
+import io.crate.replication.logical.action.TransportAlterPublication;
 import io.crate.replication.logical.metadata.Publication;
 import io.crate.sql.tree.AlterPublication;
 import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
 import io.crate.testing.SQLExecutor;
 
-public class TransportAlterPublicationTest extends CrateDummyClusterServiceUnitTest {
+public class LogicalReplicationProviderImplTest extends CrateDummyClusterServiceUnitTest {
 
     @Test
     public void test_unknown_table_raises_exception() {
@@ -48,7 +49,7 @@ public class TransportAlterPublicationTest extends CrateDummyClusterServiceUnitT
             List.of(RelationName.fromIndexName("t1"))
         );
 
-        assertThatThrownBy(() -> TransportAlterPublication.updatePublication(request, metadata, pub))
+        assertThatThrownBy(() -> LogicalReplicationProviderImpl.updatePublication(request, metadata, pub))
             .isExactlyInstanceOf(RelationUnknown.class);
     }
 
@@ -66,7 +67,7 @@ public class TransportAlterPublicationTest extends CrateDummyClusterServiceUnitT
             List.of(RelationName.fromIndexName("t2"))
         );
 
-        var newPublication = TransportAlterPublication.updatePublication(request, metadata, oldPublication);
+        var newPublication = LogicalReplicationProviderImpl.updatePublication(request, metadata, oldPublication);
         assertThat(newPublication).isNotEqualTo(oldPublication);
         assertThat(newPublication.tables()).containsExactly(RelationName.fromIndexName("t2"));
     }
@@ -83,7 +84,7 @@ public class TransportAlterPublicationTest extends CrateDummyClusterServiceUnitT
             List.of(RelationName.fromIndexName("t2"))
         );
 
-        var newPublication = TransportAlterPublication.updatePublication(request, metadata, oldPublication);
+        var newPublication = LogicalReplicationProviderImpl.updatePublication(request, metadata, oldPublication);
         assertThat(newPublication).isNotEqualTo(oldPublication);
         assertThat(newPublication.tables()).containsExactlyInAnyOrder(
             RelationName.fromIndexName("t1"), RelationName.fromIndexName("t2"));
@@ -106,7 +107,7 @@ public class TransportAlterPublicationTest extends CrateDummyClusterServiceUnitT
             List.of(RelationName.fromIndexName("t2"))
         );
 
-        var newPublication = TransportAlterPublication.updatePublication(request, metadata, oldPublication);
+        var newPublication = LogicalReplicationProviderImpl.updatePublication(request, metadata, oldPublication);
         assertThat(newPublication).isNotEqualTo(oldPublication);
         assertThat(newPublication.tables()).containsExactly(RelationName.fromIndexName("t1"));
     }
