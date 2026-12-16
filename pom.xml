@@ -322,7 +322,7 @@
         <versions.junit6>6.1.3</versions.junit6>
         <versions.junit>4.13.2</versions.junit>
         <versions.randomizedrunner>2.9.2</versions.randomizedrunner>
-        <versions.jackson>2.22.2</versions.jackson>
+        <versions.jackson>2.23.1</versions.jackson>
         <versions.fastdoubleparser>2.0.1</versions.fastdoubleparser>
         <versions.jopt_simple>6.0-alpha-3</versions.jopt_simple>
         <versions.antlr>4.13.2</versions.antlr>
