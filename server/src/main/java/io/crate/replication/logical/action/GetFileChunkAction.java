@@ -29,6 +29,7 @@ import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.node.DiscoveryNode;
 import org.elasticsearch.cluster.routing.ShardsIterator;
 import org.elasticsearch.cluster.service.ClusterService;
+import org.elasticsearch.common.bytes.BytesArray;
 import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.common.inject.Inject;
 import org.elasticsearch.common.inject.Singleton;
@@ -44,7 +45,6 @@ import org.elasticsearch.transport.TransportResponse;
 import org.elasticsearch.transport.TransportService;
 import org.jspecify.annotations.Nullable;
 
-import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.repository.PublisherRestoreService;
 
 public class GetFileChunkAction extends ActionType<GetFileChunkAction.Response> {
@@ -66,15 +66,13 @@ public class GetFileChunkAction extends ActionType<GetFileChunkAction.Response> 
 
         private final IndicesService indicesService;
         private final PublisherRestoreService publisherRestoreService;
-        private final LogicalReplicationProvider logicalReplicationProvider;
 
         @Inject
         public TransportAction(ThreadPool threadPool,
                                ClusterService clusterService,
                                TransportService transportService,
                                IndicesService indicesService,
-                               PublisherRestoreService publisherRestoreService,
-                               LogicalReplicationProvider logicalReplicationProvider) {
+                               PublisherRestoreService publisherRestoreService) {
             super(
                 NAME,
                 threadPool,
@@ -85,14 +83,35 @@ public class GetFileChunkAction extends ActionType<GetFileChunkAction.Response> 
             );
             this.indicesService = indicesService;
             this.publisherRestoreService = publisherRestoreService;
-            this.logicalReplicationProvider = logicalReplicationProvider;
             TransportActionProxy.registerProxyAction(transportService, NAME, Response::new);
         }
 
         @Override
         protected Response shardOperation(Request request,
                                           ShardId shardId) throws IOException {
-            return logicalReplicationProvider.fileChunk(request, shardId, indicesService, publisherRestoreService);
+            var indexShard = indicesService.indexServiceSafe(shardId.getIndex()).getShard(shardId.id());
+            var store = indexShard.store();
+            var buffer = new byte[request.length()];
+            var bytesRead = 0;
+
+            store.incRef();
+            var fileMetadata = request.storeFileMetadata();
+            try (var currentInput = publisherRestoreService.openInputStream(
+                request.restoreUUID(), request, fileMetadata.name(), fileMetadata.length())) {
+                var offset = request.offset();
+                if (offset < fileMetadata.length()) {
+                    currentInput.skip(offset);
+                    bytesRead = currentInput.read(buffer);
+                }
+            } finally {
+                store.decRef();
+            }
+
+            return new Response(
+                request.storeFileMetadata(),
+                request.offset(),
+                new BytesArray(buffer, 0, bytesRead)
+            );
         }
 
         @Override

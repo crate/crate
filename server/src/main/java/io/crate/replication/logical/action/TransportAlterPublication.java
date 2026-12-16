@@ -22,6 +22,8 @@
 package io.crate.replication.logical.action;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
@@ -35,22 +37,26 @@ import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.ClusterStateUpdateTask;
 import org.elasticsearch.cluster.block.ClusterBlockException;
 import org.elasticsearch.cluster.block.ClusterBlockLevel;
+import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.cluster.service.ClusterService;
 import org.elasticsearch.common.inject.Inject;
 import org.elasticsearch.common.io.stream.StreamInput;
 import org.elasticsearch.common.io.stream.StreamOutput;
 import org.elasticsearch.threadpool.ThreadPool;
 import org.elasticsearch.transport.TransportService;
+import io.crate.common.annotations.VisibleForTesting;
 
+import io.crate.exceptions.RelationUnknown;
 import io.crate.metadata.RelationName;
-import io.crate.replication.logical.LogicalReplicationProvider;
+import io.crate.replication.logical.exceptions.PublicationUnknownException;
+import io.crate.replication.logical.metadata.Publication;
+import io.crate.replication.logical.metadata.PublicationsMetadata;
 import io.crate.sql.tree.AlterPublication;
 
 public class TransportAlterPublication extends TransportMasterNodeAction<TransportAlterPublication.Request, AcknowledgedResponse> {
 
     public static final Action ACTION = new Action();
     private static final Logger LOGGER = LogManager.getLogger(TransportAlterPublication.class);
-    private final LogicalReplicationProvider logicalReplicationProvider;
 
     public static class Action extends ActionType<AcknowledgedResponse> {
         private static final String NAME = "internal:crate:replication/logical/publication/alter";
@@ -63,8 +69,7 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
     @Inject
     public TransportAlterPublication(TransportService transportService,
                                      ClusterService clusterService,
-                                     ThreadPool threadPool,
-                                     LogicalReplicationProvider logicalReplicationProvider) {
+                                     ThreadPool threadPool) {
         super(
             ACTION.name(),
             transportService,
@@ -72,7 +77,6 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
             threadPool,
             Request::new
         );
-        this.logicalReplicationProvider = logicalReplicationProvider;
     }
 
     @Override
@@ -97,7 +101,27 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
         var updateTask = new ClusterStateUpdateTask() {
             @Override
             public ClusterState execute(ClusterState currentState) throws Exception {
-                return logicalReplicationProvider.alterPublication(currentState, request);
+                Metadata currentMetadata = currentState.metadata();
+                Metadata.Builder mdBuilder = Metadata.builder(currentMetadata);
+
+                PublicationsMetadata oldMetadata = (PublicationsMetadata) mdBuilder.getCustom(PublicationsMetadata.TYPE);
+                if (oldMetadata == null) {
+                    throw new PublicationUnknownException(request.name);
+                } else {
+                    var publication = oldMetadata.publications().get(request.name);
+                    if (publication != null) {
+                        var newPublication = updatePublication(request, currentMetadata, publication);
+
+                        PublicationsMetadata newMetadata = PublicationsMetadata.newInstance(oldMetadata);
+                        newMetadata.publications().put(request.name, newPublication);
+                        assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
+                        mdBuilder.putCustom(PublicationsMetadata.TYPE, newMetadata);
+
+                        return ClusterState.builder(currentState).metadata(mdBuilder).build();
+                    } else {
+                        throw new PublicationUnknownException(request.name);
+                    }
+                }
             }
 
             @Override
@@ -115,6 +139,33 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
         };
 
         clusterService.submitStateUpdateTask("alter-publication", updateTask);
+    }
+
+    @VisibleForTesting
+    static Publication updatePublication(Request request, Metadata currentMetadata, Publication oldPublication) {
+        // Ensure tables exists
+        for (var relation : request.tables) {
+            if (currentMetadata.getRelation(relation) == null) {
+                throw new RelationUnknown(relation);
+            }
+        }
+
+        HashSet<RelationName> tables = new HashSet<>();
+        switch (request.operation) {
+            case SET -> tables = new HashSet<>(request.tables);
+            case ADD -> {
+                tables.addAll(oldPublication.tables());
+                tables.addAll(request.tables);
+            }
+            case DROP -> oldPublication.tables().stream()
+                .filter(relationName -> request.tables.contains(relationName) == false)
+                .forEach(tables::add);
+            default ->
+                throw new UnsupportedOperationException(
+                    "Alter publication operation '" + request.operation + "' is not supported"
+                );
+        }
+        return new Publication(oldPublication.owner(), oldPublication.isForAllTables(), new ArrayList<>(tables));
     }
 
     public static class Request extends AcknowledgedRequest<Request> {
@@ -142,18 +193,6 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
             out.writeString(name);
             out.writeVInt(operation.ordinal());
             out.writeList(tables);
-        }
-
-        public String name() {
-            return name;
-        }
-
-        public AlterPublication.Operation operation() {
-            return operation;
-        }
-
-        public List<RelationName> tables() {
-            return tables;
         }
     }
 }

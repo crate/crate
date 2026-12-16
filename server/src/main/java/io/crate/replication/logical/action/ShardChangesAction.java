@@ -21,9 +21,18 @@
 
 package io.crate.replication.logical.action;
 
-import java.io.IOException;
-import java.util.List;
+import static org.elasticsearch.index.seqno.SequenceNumbers.UNASSIGNED_SEQ_NO;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeoutException;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.elasticsearch.ElasticsearchTimeoutException;
 import org.elasticsearch.Version;
 import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.ActionType;
@@ -37,6 +46,11 @@ import org.elasticsearch.common.inject.Singleton;
 import org.elasticsearch.common.io.stream.StreamInput;
 import org.elasticsearch.common.io.stream.StreamOutput;
 import org.elasticsearch.common.io.stream.Writeable;
+import org.elasticsearch.index.IndexSettings;
+import org.elasticsearch.index.engine.MissingHistoryOperationsException;
+import org.elasticsearch.index.seqno.RetentionLease;
+import org.elasticsearch.index.seqno.SeqNoStats;
+import org.elasticsearch.index.shard.GlobalCheckpointListeners.GlobalCheckpointListener;
 import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.index.translog.Translog;
 import org.elasticsearch.indices.IndicesService;
@@ -47,7 +61,9 @@ import org.elasticsearch.transport.TransportService;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.common.unit.TimeValue;
-import io.crate.replication.logical.LogicalReplicationProvider;
+import io.crate.metadata.RelationMetadata;
+import io.crate.metadata.RelationName;
+import io.crate.replication.logical.exceptions.MissingShardOperationsException;
 
 public class ShardChangesAction extends ActionType<ShardChangesAction.Response> {
 
@@ -67,16 +83,15 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
     public static class TransportAction extends TransportSingleShardAction<Request, Response> {
 
         public static final TimeValue WAIT_FOR_NEW_OPS_TIMEOUT = TimeValue.timeValueMinutes(1);
+        private static final Logger LOGGER = LogManager.getLogger(TransportAction.class);
 
         private final IndicesService indicesService;
-        private final LogicalReplicationProvider logicalReplicationProvider;
 
         @Inject
         public TransportAction(ThreadPool threadPool,
                                ClusterService clusterService,
                                TransportService transportService,
-                               IndicesService indicesService,
-                               LogicalReplicationProvider logicalReplicationProvider) {
+                               IndicesService indicesService) {
             super(NAME,
                   threadPool,
                   clusterService,
@@ -84,21 +99,129 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
                   Request::new,
                   ThreadPool.Names.SEARCH);
             this.indicesService = indicesService;
-            this.logicalReplicationProvider = logicalReplicationProvider;
             TransportActionProxy.registerProxyAction(transportService, NAME, Response::new);
         }
 
         @Override
         protected Response shardOperation(Request request, ShardId shardId) throws IOException {
-            // todo check if still needed
-            throw new UnsupportedOperationException();
+            var indexService = indicesService.indexServiceSafe(shardId.getIndex());
+            var indexShard = indexService.getShard(shardId.id());
+            var seqNoStats = indexShard.seqNoStats();
+            // At this point globalCheckpoint is at least fromSeqNo
+            long toSeqNo = Math.min(seqNoStats.getGlobalCheckpoint(), request.toSeqNo());
+            long fromSeqNo = request.fromSeqNo();
+
+            List<Translog.Operation> ops = new ArrayList<>();
+
+            // TODO: read changes from translog, see org.opensearch.replication.seqno.RemoteClusterTranslogService
+
+            if (LOGGER.isTraceEnabled()) {
+                LOGGER.info("[{}] Fetching changes from lucene for {} - from:{}, to:{}",
+                            shardId,
+                            request.shardId(),
+                            request.fromSeqNo(),
+                            toSeqNo
+                );
+            }
+            var source = "logical-replication";
+            try (Translog.Snapshot snapshot = indexShard.newChangesSnapshot(source, fromSeqNo, toSeqNo, true, false)) {
+                var op = snapshot.next();
+                while (op != null) {
+                    ops.add(op);
+                    op = snapshot.next();
+                }
+            } catch (MissingHistoryOperationsException e) {
+                final Collection<RetentionLease> retentionLeases = indexShard.getRetentionLeases().leases();
+                final String message = "Operations are no longer available for replicating. " +
+                                       "Existing retention leases [" + retentionLeases + "]; maybe increase the retention lease period setting " +
+                                       "[" + IndexSettings.INDEX_SOFT_DELETES_RETENTION_LEASE_PERIOD_SETTING.getKey() + "]?";
+                RelationMetadata relation = clusterService.state().metadata().getRelation(shardId.getIndexUUID());
+                RelationName relationName = relation == null
+                    ? RelationName.fromIndexName(shardId.getIndexName())
+                    : relation.name();
+                throw new MissingShardOperationsException(relationName, message);
+            }
+
+            return new Response(
+                ops,
+                fromSeqNo,
+                indexShard.getMaxSeqNoOfUpdatesOrDeletes(),
+                seqNoStats.getGlobalCheckpoint(),
+                indexService.getMetadata().getVersion()
+            );
         }
 
         @Override
         protected void asyncShardOperation(Request request,
                                            ShardId shardId,
                                            ActionListener<Response> listener) throws IOException {
-            logicalReplicationProvider.shardChanges(request, shardId, indicesService, clusterService, threadPool, listener);
+            var indexShard = indicesService.indexServiceSafe(shardId.getIndex()).getShard(shardId.id());
+            final SeqNoStats seqNoStats = indexShard.seqNoStats();
+            if (seqNoStats.getGlobalCheckpoint() < request.fromSeqNo()) {
+                // There are no new operations to sync. Do a long poll and wait for GlobalCheckpoint to advance. If
+                // the checkpoint doesn't advance by the timeout this throws an ESTimeoutException which the caller
+                // should catch and start a new poll.
+
+                if (logger.isTraceEnabled()) {
+                    LOGGER.trace("[{}] Waiting for globalCheckpoint to advance from {} to {}",
+                                 shardId,
+                                 seqNoStats.getGlobalCheckpoint(),
+                                 request.fromSeqNo()
+                    );
+                }
+
+                indexShard.addGlobalCheckpointListener(
+                    request.fromSeqNo(),
+                    new GlobalCheckpointListener() {
+
+                        @Override
+                        public Executor executor() {
+                            return threadPool.executor(ThreadPool.Names.LISTENER);
+                        }
+
+                        @Override
+                        public void accept(long globalCheckpoint, Exception e) {
+                            if (globalCheckpoint != UNASSIGNED_SEQ_NO) {
+                                // At this point indexShard.lastKnownGlobalCheckpoint  has advanced but it may not yet have been synced
+                                // to the translog, which means we can't return those changes. Return to the caller to retry.
+                                // TODO: Figure out a better way to wait for the global checkpoint to be synced to the translog
+                                if (globalCheckpoint < request.fromSeqNo()) {
+                                    assert globalCheckpoint >
+                                        indexShard.getLastSyncedGlobalCheckpoint() : "Checkpoint didn't advance at all";
+                                    listener.onFailure(new ElasticsearchTimeoutException("global checkpoint not synced."));
+                                    return;
+                                }
+                                try {
+                                    TransportAction.super.asyncShardOperation(request, shardId, listener);
+                                } catch (IOException ioException) {
+                                    listener.onFailure(ioException);
+                                }
+                            } else {
+                                assert e != null : "Exception expected if globalCheckout != " + UNASSIGNED_SEQ_NO;
+                                if (e instanceof TimeoutException) {
+                                    LOGGER.trace("Waiting for advanced globalCheckpoint timed out", e);
+                                    var latestSeqNoStats = indexShard.seqNoStats();
+                                    var indexService = indicesService.indexServiceSafe(shardId.getIndex());
+                                    var response = new Response(
+                                        List.of(),
+                                        request.fromSeqNo(),
+                                        indexShard.getMaxSeqNoOfUpdatesOrDeletes(),
+                                        latestSeqNoStats.getGlobalCheckpoint(),
+                                        indexService.getMetadata().getVersion()
+                                    );
+                                    listener.onResponse(response);
+                                } else {
+                                    listener.onFailure(e);
+                                }
+                            }
+                        }
+                    },
+                    WAIT_FOR_NEW_OPS_TIMEOUT
+                );
+
+            } else {
+                super.asyncShardOperation(request, shardId, listener);
+            }
         }
 
         @Override
