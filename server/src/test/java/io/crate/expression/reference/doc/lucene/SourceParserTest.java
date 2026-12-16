@@ -504,6 +504,40 @@ public class SourceParserTest extends ESTestCase {
         );
     }
 
+    // tracks a bug: https://github.com/crate/crate/issues/20831
+    @Test
+    public void test_parse_unknown_keys_from_ignored_objects() throws Exception {
+        SourceParser sourceParser = new SourceParser(UnaryOperator.identity(), true);
+        var objectWithDeclaredColumn = ObjectType.of(ColumnPolicy.IGNORED)
+            .setInnerType("k", DataTypes.INTEGER)
+            .build();
+        var objectWithoutDeclaredColumns = ObjectType.of(ColumnPolicy.IGNORED).build();
+        sourceParser.register(ColumnIdent.of("_doc", "ai"), new ArrayType<>(objectWithDeclaredColumn));
+        sourceParser.register(ColumnIdent.of("_doc", "au"), new ArrayType<>(objectWithoutDeclaredColumns));
+        sourceParser.register(ColumnIdent.of("_doc", "i"), objectWithDeclaredColumn);
+        sourceParser.register(ColumnIdent.of("_doc", "u"), objectWithoutDeclaredColumns);
+
+        Map<String, Object> result = sourceParser.parse(new BytesArray(
+            """
+                {
+                    "ai": [{"k": 1, "u": 2}],
+                    "au": [{"k": 1, "u": 2}],
+                    "i": {"k": 1, "u": 2},
+                    "u": {"k": 1, "u": 2}
+                }
+                """
+        ));
+
+        assertThat((List<Map<String, Object>>) result.get("ai"))
+            .containsExactly(Map.of("k", 1, "u", 2));
+        assertThat((List<Map<String, Object>>) result.get("au"))
+            .containsExactly(Map.of("k", 1, "u", 2));
+        assertThat((Map<String, Object>) result.get("i"))
+            .containsExactlyInAnyOrderEntriesOf(Map.of("k", 1, "u", 2));
+        assertThat((Map<String, Object>) result.get("u"))
+            .containsExactlyInAnyOrderEntriesOf(Map.of("k", 1, "u", 2));
+    }
+
     @Test
     public void test_parser_uses_null_values_instead_throwing_exceptions_on_value_parsing_errors() {
         SourceParser sourceParser = new SourceParser(UnaryOperator.identity(), false);
