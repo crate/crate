@@ -22,7 +22,6 @@
 package io.crate.common.collections;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -229,38 +228,6 @@ public final class Maps {
     }
 
 
-    /**
-     * Add entries in `additions` to `map`.
-     * If `map` already contains an entry that is also present in `addition`:
-     *  - It will recurse into it if it is a map
-     *  - Skip the entry otherwise
-     **/
-    public static void extendRecursive(Map<String, Object> map, Map<String, Object> additions) {
-        extendRecursive(map, additions, (oldList, newList) -> Lists.concatUnique(oldList, newList));
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public static void extendRecursive(Map<String, Object> map,
-                                       Map<String, Object> additions,
-                                       BiFunction<List<Object>, Collection<Object>, List<Object>> mergeLists) {
-        for (Map.Entry<String, Object> additionEntry : additions.entrySet()) {
-            String key = additionEntry.getKey();
-            Object addition = additionEntry.getValue();
-            if (map.containsKey(key)) {
-                Object sourceValue = map.get(key);
-                if (sourceValue instanceof Map && addition instanceof Map) {
-                    //noinspection unchecked
-                    extendRecursive((Map) sourceValue, (Map) addition);
-                }
-                if (sourceValue instanceof List && addition instanceof Collection) {
-                    map.put(key, mergeLists.apply((List<Object>) sourceValue, (List<Object>) addition));
-                }
-            } else {
-                map.put(key, addition);
-            }
-        }
-    }
-
     public static <K, V> Map<K, V> uniqueIndex(Iterable<V> values, Function<? super V, K> keyFunction) {
         var result = new HashMap<K, V>();
         for (V value : values) {
@@ -281,32 +248,5 @@ public final class Maps {
             return map.put(key, value);
         }
         return null;
-    }
-
-    /**
-     * Returns a modifiable deep copy of the given map.
-     */
-    public static <K, V> Map<K, V> deepCopy(Map<K, V> map) {
-        Map<K, V> copy = new HashMap<>();
-        for (Map.Entry<K, V> e : map.entrySet()) {
-            K key = e.getKey();
-            V value = e.getValue();
-            if (value instanceof Map<?, ?> nested) {
-                copy.put(key, (V) deepCopy(nested));
-            } else if (value instanceof List<?> list) {
-                List<Object> newList = new ArrayList<>();
-                for (Object item : list) {
-                    if (item instanceof Map<?, ?> m) {
-                        newList.add(deepCopy(m));
-                    } else {
-                        newList.add(item);
-                    }
-                }
-                copy.put(key, (V) newList);
-            } else {
-                copy.put(key, value);
-            }
-        }
-        return copy;
     }
 }
