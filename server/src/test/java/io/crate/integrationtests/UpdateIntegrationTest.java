@@ -28,7 +28,6 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 
@@ -1354,6 +1353,32 @@ public class UpdateIntegrationTest extends IntegTestCase {
         assertThat(response).hasRows("NULL| NULL| NULL| NULL| NULL| NULL");
         execute("select a, b, i from t where id = 1");
         assertThat(response).hasRows("1| 2| 3"); // unchanged
+    }
+
+    @Test
+    public void test_update_does_not_add_default_sub_columns_of_unassigned_objects() {
+        execute("CREATE TABLE t (id INT PRIMARY KEY, x INT, c INT, o OBJECT AS (a INT, d INT))");
+        execute("INSERT INTO t (id, x, o) VALUES (1, 0, {a=1}), (2, 0, {a=1}), (3, 0, {a=1})");
+        execute("REFRESH TABLE t");
+        execute("ALTER TABLE t ALTER COLUMN o['d'] SET DEFAULT 5");
+        execute("ALTER TABLE t ALTER COLUMN c SET DEFAULT 7");
+
+        execute("UPDATE t SET x = 1 WHERE id = 1");
+        execute("UPDATE t SET o['a'] = 2 WHERE id = 2");
+        execute("UPDATE t SET o = {a=3} WHERE id = 3");
+        execute("REFRESH TABLE t");
+        execute("SELECT id, x, c, o FROM t ORDER BY id");
+        assertThat(response).hasRows(
+            "1| 1| NULL| {a=1}",
+            "2| 0| NULL| {a=2}",
+            "3| 0| NULL| {a=3, d=5}"
+        );
+
+        // Explicitly assigning NULL to a sub-column with a DEFAULT keeps the NULL
+        execute("UPDATE t SET o['d'] = NULL WHERE id = 3");
+        execute("REFRESH TABLE t");
+        execute("SELECT o FROM t WHERE id = 3");
+        assertThat(response).hasRows("{a=3, d=NULL}");
     }
 
     @Test

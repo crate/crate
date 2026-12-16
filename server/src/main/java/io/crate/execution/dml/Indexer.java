@@ -633,12 +633,13 @@ public class Indexer {
             if (targetColumns.contains(ref) || ref.granularity() == RowGranularity.PARTITION) {
                 continue;
             }
+            ColumnIdent column = ref.column();
             // never re-generate default root columns for UPDATE
-            // default sub-columns may need to be re-generated, i.e. update t set o={}, where o has default sub-cols
-            if (isUpdate && ref.column().isRoot()) {
+            // default sub-columns may need to be re-generated if one of their parents is assigned,
+            // i.e. update t set o={}, where o has default sub-cols
+            if (isUpdate && (column.isRoot() || assignedColumns.stream().noneMatch(column::isChildOf))) {
                 continue;
             }
-            ColumnIdent column = ref.column();
 
             createParentSynthetics(table, columns, column, getRef);
 
