@@ -199,6 +199,47 @@
                                     </ignoreVersion>
                                 </ignoreVersions>
                             </rule>
+                            <!-- compression libraries used by hardwood, versions are managed by the hardwood-bom -->
+                            <rule>
+                                <groupId>com.github.luben</groupId>
+                                <artifactId>zstd-jni</artifactId>
+                                <ignoreVersions>
+                                    <ignoreVersion>
+                                        <version>.*</version>
+                                        <type>regex</type>
+                                    </ignoreVersion>
+                                </ignoreVersions>
+                            </rule>
+                            <rule>
+                                <groupId>org.xerial.snappy</groupId>
+                                <artifactId>snappy-java</artifactId>
+                                <ignoreVersions>
+                                    <ignoreVersion>
+                                        <version>.*</version>
+                                        <type>regex</type>
+                                    </ignoreVersion>
+                                </ignoreVersions>
+                            </rule>
+                            <rule>
+                                <groupId>at.yawk.lz4</groupId>
+                                <artifactId>lz4-java</artifactId>
+                                <ignoreVersions>
+                                    <ignoreVersion>
+                                        <version>.*</version>
+                                        <type>regex</type>
+                                    </ignoreVersion>
+                                </ignoreVersions>
+                            </rule>
+                            <rule>
+                                <groupId>com.aayushatharva.brotli4j</groupId>
+                                <artifactId>brotli4j</artifactId>
+                                <ignoreVersions>
+                                    <ignoreVersion>
+                                        <version>.*</version>
+                                        <type>regex</type>
+                                    </ignoreVersion>
+                                </ignoreVersions>
+                            </rule>
                         </rules>
                     </ruleSet>
                 </configuration>
@@ -347,7 +388,7 @@
         <versions.jwt>4.6.2</versions.jwt>
         <versions.jwks-rsa>0.24.2</versions.jwks-rsa>
         <versions.bouncycastle-bcpkix-jdk18on>1.87</versions.bouncycastle-bcpkix-jdk18on>
-        <versions.hardwood>1.1.0.Beta2</versions.hardwood>
+        <versions.hardwood>1.1.0.Beta3</versions.hardwood>
 
         <versions.hamcrest>2.2</versions.hamcrest>
         <versions.mockito>5.25.0</versions.mockito>
