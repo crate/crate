@@ -52,7 +52,8 @@
             <artifactId>opendal</artifactId>
             <version>${versions.opendal}</version>
             <classifier>${os.classifier}</classifier>
-        </dependency>        <dependency>
+        </dependency>
+        <dependency>
             <groupId>dev.hardwood</groupId>
             <artifactId>hardwood-core</artifactId>
         </dependency>
