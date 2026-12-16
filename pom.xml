@@ -393,7 +393,8 @@
         <versions.hamcrest>2.2</versions.hamcrest>
         <versions.mockito>5.25.0</versions.mockito>
         <versions.jqwik>1.10.2</versions.jqwik>
-        <versions.jdbc>42.7.13</versions.jdbc>
+        <!-- 42.7.15 uses the `OPERATOR` expression which is not supported, see: https://github.com/crate/crate/issues/20837 -->
+        <versions.jdbc>42.7.14</versions.jdbc>
 
         <versions.jmh>1.37</versions.jmh>
 
