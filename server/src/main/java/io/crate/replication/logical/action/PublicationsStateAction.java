@@ -22,10 +22,14 @@
 package io.crate.replication.logical.action;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.elasticsearch.Version;
 import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.ActionType;
@@ -51,14 +55,17 @@ import org.elasticsearch.transport.TransportService;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.metadata.RelationName;
-import io.crate.replication.logical.LogicalReplicationProvider;
+import io.crate.replication.logical.metadata.PublicationsMetadata;
 import io.crate.replication.logical.metadata.RelationMetadata;
+import io.crate.role.Role;
 import io.crate.role.Roles;
 
 public class PublicationsStateAction extends ActionType<PublicationsStateAction.Response> {
 
     public static final String NAME = "internal:crate:replication/logical/publication/state";
     public static final PublicationsStateAction INSTANCE = new PublicationsStateAction();
+
+    private static final Logger LOGGER = LogManager.getLogger(PublicationsStateAction.class);
 
     public PublicationsStateAction() {
         super(NAME);
@@ -73,14 +80,12 @@ public class PublicationsStateAction extends ActionType<PublicationsStateAction.
     public static class TransportAction extends TransportMasterNodeReadAction<Request, Response> {
 
         private final Roles roles;
-        private final LogicalReplicationProvider logicalReplicationProvider;
 
         @Inject
         public TransportAction(TransportService transportService,
                                ClusterService clusterService,
                                ThreadPool threadPool,
-                               Roles roles,
-                               LogicalReplicationProvider logicalReplicationProvider) {
+                               Roles roles) {
             super(Settings.EMPTY,
                   NAME,
                   false,
@@ -89,7 +94,6 @@ public class PublicationsStateAction extends ActionType<PublicationsStateAction.
                   threadPool,
                   Request::new);
             this.roles = roles;
-            this.logicalReplicationProvider = logicalReplicationProvider;
 
             TransportActionProxy.registerProxyAction(transportService, NAME, Response::new);
         }
@@ -108,7 +112,46 @@ public class PublicationsStateAction extends ActionType<PublicationsStateAction.
         protected void masterOperation(Request request,
                                        ClusterState state,
                                        ActionListener<Response> listener) throws Exception {
-            listener.onResponse(logicalReplicationProvider.publicationsState(state, request, roles));
+            // Ensure subscribing user was not dropped after remote connection was established on another side.
+            // Subscribing users must be checked on a publisher side as they belong to the publishing cluster.
+            Role subscriber = roles.findUser(request.subscribingUserName());
+            if (subscriber == null) {
+                throw new IllegalStateException(
+                    String.format(
+                        Locale.ENGLISH, "Cannot build publication state, subscribing user '%s' was not found.",
+                        request.subscribingUserName()
+                    )
+                );
+            }
+
+            PublicationsMetadata publicationsMetadata = state.metadata().custom(PublicationsMetadata.TYPE);
+            if (publicationsMetadata == null) {
+                LOGGER.trace("No publications found on remote cluster.");
+                throw new IllegalStateException("Cannot build publication state, no publications found");
+            }
+
+            Metadata.Builder metadataBuilder = Metadata.builder(state.metadata().currentMaxTableOid());
+            List<String> unknownPublications = new ArrayList<>();
+            for (var publicationName : request.publications()) {
+                var publication = publicationsMetadata.publications().get(publicationName);
+                if (publication == null) {
+                    unknownPublications.add(publicationName);
+                    continue;
+                }
+
+                // Publication owner cannot be null as we ensure that users who own publication cannot be dropped.
+                // Also, before creating publication or subscription we check that owner was not dropped right before creation.
+                Role publicationOwner = roles.findUser(publication.owner());
+                publication.resolveCurrentRelations(
+                    state,
+                    roles,
+                    publicationOwner,
+                    subscriber,
+                    publicationName,
+                    metadataBuilder
+                );
+            }
+            listener.onResponse(new Response(metadataBuilder.build(), unknownPublications));
         }
 
         @Override

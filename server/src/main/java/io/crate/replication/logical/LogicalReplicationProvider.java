@@ -21,28 +21,15 @@
 
 package io.crate.replication.logical;
 
-import java.io.IOException;
 import java.util.ServiceLoader;
 import java.util.concurrent.CompletableFuture;
 
-import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.service.ClusterService;
-import org.elasticsearch.index.shard.ShardId;
-import org.elasticsearch.indices.IndicesService;
-import org.elasticsearch.threadpool.ThreadPool;
 
 import io.crate.replication.logical.action.CreatePublicationRequest;
 import io.crate.replication.logical.action.CreateSubscriptionRequest;
-import io.crate.replication.logical.action.GetFileChunkAction;
-import io.crate.replication.logical.action.GetStoreMetadataAction;
-import io.crate.replication.logical.action.PublicationsStateAction;
-import io.crate.replication.logical.action.ReleasePublisherResourcesAction;
-import io.crate.replication.logical.action.ShardChangesAction;
-import io.crate.replication.logical.action.TransportAlterPublication;
-import io.crate.replication.logical.metadata.Subscription;
-import io.crate.replication.logical.repository.PublisherRestoreService;
 import io.crate.role.Roles;
 
 /**
@@ -60,37 +47,9 @@ public interface LogicalReplicationProvider {
 
     ClusterState createPublication(ClusterState currentState, CreatePublicationRequest request, Roles roles);
 
-    ClusterState alterPublication(ClusterState currentState, TransportAlterPublication.Request request);
-
     CompletableFuture<AcknowledgedResponse> createSubscription(CreateSubscriptionRequest request,
                                                                ClusterState state,
                                                                Roles roles,
                                                                LogicalReplicationService logicalReplicationService,
                                                                ClusterService clusterService);
-
-    ClusterState updateSubscription(ClusterState currentState, String subscriptionName, Subscription subscription);
-
-    PublicationsStateAction.Response publicationsState(ClusterState state,
-                                                       PublicationsStateAction.Request request,
-                                                       Roles roles);
-
-    void shardChanges(ShardChangesAction.Request request,
-                      ShardId shardId,
-                      IndicesService indicesService,
-                      ClusterService clusterService,
-                      ThreadPool threadPool,
-                      ActionListener<ShardChangesAction.Response> listener);
-
-    void storeMetadata(GetStoreMetadataAction.Request request,
-                       PublisherRestoreService publisherRestoreService,
-                       ActionListener<GetStoreMetadataAction.Response> listener);
-
-    GetFileChunkAction.Response fileChunk(GetFileChunkAction.Request request,
-                                          ShardId shardId,
-                                          IndicesService indicesService,
-                                          PublisherRestoreService publisherRestoreService) throws IOException;
-
-    AcknowledgedResponse releasePublisherResources(ReleasePublisherResourcesAction.Request request,
-                                                   ShardId shardId,
-                                                   PublisherRestoreService publisherRestoreService);
 }

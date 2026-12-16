@@ -40,7 +40,6 @@ import org.elasticsearch.indices.IndicesService;
 import org.elasticsearch.transport.TransportService;
 import org.junit.Test;
 
-import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.repository.PublisherRestoreService;
 import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
 import io.crate.testing.SQLExecutor;
@@ -61,8 +60,7 @@ public class GetFileChunkActionTest extends CrateDummyClusterServiceUnitTest {
                 clusterService,
                 mock(TransportService.class),
                 mock(IndicesService.class),
-                mock(PublisherRestoreService.class),
-                mock(LogicalReplicationProvider.class)
+                mock(PublisherRestoreService.class)
             );
         GetFileChunkAction.Request request = new GetFileChunkAction.Request(
             UUIDs.randomBase64UUID(),

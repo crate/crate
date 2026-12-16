@@ -23,6 +23,8 @@ package io.crate.replication.logical.action;
 
 import java.io.IOException;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.ActionType;
 import org.elasticsearch.action.support.single.shard.TransportSingleShardAction;
@@ -43,7 +45,6 @@ import org.elasticsearch.transport.TransportResponse;
 import org.elasticsearch.transport.TransportService;
 import org.jspecify.annotations.Nullable;
 
-import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.repository.PublisherRestoreService;
 
 public class GetStoreMetadataAction extends ActionType<GetStoreMetadataAction.Response> {
@@ -63,15 +64,15 @@ public class GetStoreMetadataAction extends ActionType<GetStoreMetadataAction.Re
     @Singleton
     public static class TransportAction extends TransportSingleShardAction<Request, Response> {
 
+        private static final Logger LOGGER = LogManager.getLogger(TransportAction.class);
+
         private final PublisherRestoreService publisherRestoreService;
-        private final LogicalReplicationProvider logicalReplicationProvider;
 
         @Inject
         public TransportAction(ThreadPool threadPool,
                                ClusterService clusterService,
                                TransportService transportService,
-                               PublisherRestoreService publisherRestoreService,
-                               LogicalReplicationProvider logicalReplicationProvider) {
+                               PublisherRestoreService publisherRestoreService) {
             super(
                 NAME,
                 threadPool,
@@ -81,7 +82,6 @@ public class GetStoreMetadataAction extends ActionType<GetStoreMetadataAction.Re
                 ThreadPool.Names.LOGICAL_REPLICATION
             );
             this.publisherRestoreService = publisherRestoreService;
-            this.logicalReplicationProvider = logicalReplicationProvider;
             TransportActionProxy.registerProxyAction(transportService, NAME, Response::new);
         }
 
@@ -94,7 +94,15 @@ public class GetStoreMetadataAction extends ActionType<GetStoreMetadataAction.Re
         protected void asyncShardOperation(Request request,
                                            ShardId shardId,
                                            ActionListener<Response> listener) throws IOException {
-            logicalReplicationProvider.storeMetadata(request, publisherRestoreService, listener);
+            if (LOGGER.isTraceEnabled()) {
+                LOGGER.trace("Processing request: " + request.toString());
+            }
+            publisherRestoreService.createRestoreContext(
+                request.restoreUUID(),
+                request,
+                context -> listener.onResponse(new Response(context.metadataSnapshot())),
+                listener::onFailure
+            );
         }
 
         @Override
