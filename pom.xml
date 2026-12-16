@@ -376,6 +376,7 @@
         <versions.plugin.download>1.13.0</versions.plugin.download>
         <versions.plugin.git-commit>10.0.2</versions.plugin.git-commit>
         <versions.plugin.shade>3.6.2</versions.plugin.shade>
+        <versions.plugin.shade-log4j-transform>0.2.0</versions.plugin.shade-log4j-transform>
         <versions.plugin.jar>3.5.1</versions.plugin.jar>
         <versions.plugin.build-helper>3.9.0</versions.plugin.build-helper>
         <versions.plugin.antlr>4.13.2</versions.plugin.antlr>
