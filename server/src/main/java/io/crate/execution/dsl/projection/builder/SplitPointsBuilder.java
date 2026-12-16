@@ -37,6 +37,7 @@ import io.crate.expression.symbol.Aggregation;
 import io.crate.expression.symbol.DefaultTraversalSymbolVisitor;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.OuterColumn;
+import io.crate.expression.symbol.ScopedSymbol;
 import io.crate.expression.symbol.SelectSymbol;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.WindowFunction;
@@ -101,11 +102,24 @@ public final class SplitPointsBuilder extends DefaultTraversalSymbolVisitor<Spli
     }
 
     private void process(Symbol symbol, Context context) {
-        context.foundAggregateOrTableFunction = false;
+        // Must be known upfront, so that references visited before the function are collected as well,
+        // e.g. `x + count(*) OVER ()`
+        context.foundAggregateOrTableFunction = symbol.any(SplitPointsBuilder::isAggregateTableOrWindowFunction);
         symbol.accept(this, context);
         if (context.foundAggregateOrTableFunction == false) {
             context.standalone.add(symbol);
         }
+    }
+
+    private static boolean isAggregateTableOrWindowFunction(Symbol symbol) {
+        if (symbol instanceof WindowFunction) {
+            return true;
+        }
+        if (symbol instanceof Function function) {
+            FunctionType type = function.signature().getType();
+            return type == FunctionType.AGGREGATE || type == FunctionType.TABLE;
+        }
+        return false;
     }
 
     public static SplitPoints create(QueriedSelectRelation relation) {
@@ -251,15 +265,25 @@ public final class SplitPointsBuilder extends DefaultTraversalSymbolVisitor<Spli
 
     @Override
     public Void visitReference(Reference symbol, Context context) {
+        maybeAddStandaloneColumn(symbol, context);
+        return super.visitReference(symbol, context);
+    }
+
+    @Override
+    public Void visitField(ScopedSymbol field, Context context) {
+        maybeAddStandaloneColumn(field, context);
+        return super.visitField(field, context);
+    }
+
+    private static void maybeAddStandaloneColumn(Symbol column, Context context) {
         if (context.foundAggregateOrTableFunction
             && context.tableFunctionLevel == 0
             && context.insideAggregate == false
             && context.insideWindowFunction == false) {
-            // Reference isn't part of an aggregate, table or window function, but it's used inside the outputs
+            // Column isn't part of an aggregate, table or window function, but it's used inside the outputs
             // so it must be collected. E.g. using a scalar containing  table + nested scalar arguments
-            context.standalone.add(symbol);
+            context.standalone.add(column);
         }
-        return super.visitReference(symbol, context);
     }
 
     static List<Symbol> getJoinConditions(QueriedSelectRelation queriedSelectRelation) {
