@@ -26,7 +26,7 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.expression.symbol.Literal;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.ColumnIdent;

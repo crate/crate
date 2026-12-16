@@ -32,7 +32,7 @@ import java.util.TreeMap;
 import org.elasticsearch.cluster.metadata.ColumnPositionResolver;
 import org.elasticsearch.common.compress.CompressedXContent;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.server.xcontent.XContentHelper;
 
 public final class IndexTemplateUpgrader {

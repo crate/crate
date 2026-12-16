@@ -25,7 +25,7 @@ import static io.crate.execution.engine.collect.NestableCollectExpression.forFun
 
 import java.util.List;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.execution.engine.collect.CollectExpression;
 import io.crate.execution.engine.collect.NestableCollectExpression;
 import io.crate.expression.reference.doc.lucene.StoredRow;

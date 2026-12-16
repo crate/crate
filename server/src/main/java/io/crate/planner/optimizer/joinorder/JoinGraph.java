@@ -32,8 +32,8 @@ import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 
+import io.crate.collections.Maps;
 import io.crate.common.collections.Lists;
-import io.crate.common.collections.Maps;
 import io.crate.expression.operator.AndOperator;
 import io.crate.expression.operator.EqOperator;
 import io.crate.expression.symbol.Function;

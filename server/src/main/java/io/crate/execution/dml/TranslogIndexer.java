@@ -35,8 +35,8 @@ import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.index.mapper.MapperParsingException;
 import org.elasticsearch.index.mapper.ParsedDocument;
 
+import io.crate.collections.Maps;
 import io.crate.common.collections.Lists;
-import io.crate.common.collections.Maps;
 import io.crate.expression.reference.doc.lucene.SourceParser;
 import io.crate.metadata.BlobTableInfo;
 import io.crate.metadata.ColumnIdent;

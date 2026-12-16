@@ -19,7 +19,7 @@
  * software solely pursuant to the terms of the relevant commercial agreement.
  */
 
-package io.crate.common.collections;
+package io.crate.collections;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,6 +35,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.crate.common.StringUtils;
 import io.crate.common.TriConsumer;
+import io.crate.common.collections.Sets;
 
 public final class Maps {
 

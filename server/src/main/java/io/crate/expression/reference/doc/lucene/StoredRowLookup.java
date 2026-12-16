@@ -38,7 +38,7 @@ import org.elasticsearch.common.compress.CompressorFactory;
 import org.elasticsearch.common.xcontent.XContentBuilder;
 import org.elasticsearch.common.xcontent.XContentFactory;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.execution.engine.fetch.ReaderContext;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;

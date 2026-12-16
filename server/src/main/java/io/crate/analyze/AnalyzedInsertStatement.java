@@ -37,7 +37,7 @@ import org.jspecify.annotations.Nullable;
 import io.crate.analyze.expressions.ExpressionAnalysisContext;
 import io.crate.analyze.expressions.ExpressionAnalyzer;
 import io.crate.analyze.relations.AnalyzedRelation;
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.execution.dsl.projection.builder.InputColumns;
 import io.crate.expression.operator.all.AllNeqOperator;
 import io.crate.expression.scalar.SubscriptFunctions;

@@ -35,7 +35,7 @@ import org.elasticsearch.test.ESTestCase;
 import org.junit.Test;
 import org.locationtech.spatial4j.shape.Point;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.metadata.ColumnIdent;
 import io.crate.sql.tree.BitString;
 import io.crate.sql.tree.ColumnPolicy;

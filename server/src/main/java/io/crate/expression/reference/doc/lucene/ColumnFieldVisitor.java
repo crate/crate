@@ -31,7 +31,7 @@ import org.apache.lucene.index.FieldInfo;
 import org.apache.lucene.index.StoredFieldVisitor;
 import org.elasticsearch.Version;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.execution.dml.ArrayIndexer;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.DocTableInfo;
