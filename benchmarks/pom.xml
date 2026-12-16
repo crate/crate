@@ -27,7 +27,7 @@
                     <dependency>
                         <groupId>org.apache.logging.log4j</groupId>
                         <artifactId>log4j-transform-maven-shade-plugin-extensions</artifactId>
-                        <version>0.1.0</version>
+                        <version>${versions.plugin.shade-log4j-transform}</version>
                     </dependency>
                 </dependencies>
                 <executions>
