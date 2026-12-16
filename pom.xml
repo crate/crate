@@ -335,23 +335,23 @@
         <versions.tdigest>3.3</versions.tdigest>
         <versions.datasketches>9.0.0</versions.datasketches>
         <versions.hdrhistogram>2.2.2</versions.hdrhistogram>
-        <versions.caffeine>3.3.0</versions.caffeine>
-        <versions.jodatime>2.14.4</versions.jodatime>
+        <versions.caffeine>3.3.1</versions.caffeine>
+        <versions.jodatime>2.15.2</versions.jodatime>
         <versions.aws>1.12.797</versions.aws>
         <versions.opendal>0.50.5</versions.opendal>
         <versions.commonsmath>3.6.1</versions.commonsmath>
-        <versions.commonscodec>1.22.1</versions.commonscodec>
+        <versions.commonscodec>1.23.0</versions.commonscodec>
         <versions.bigmath>2.3.2</versions.bigmath>
         <versions.jaxb_api>2.3.1</versions.jaxb_api>
         <versions.graalvm>25.3.4.1</versions.graalvm>
-        <versions.jwt>4.6.1</versions.jwt>
-        <versions.jwks-rsa>0.24.1</versions.jwks-rsa>
-        <versions.bouncycastle-bcpkix-jdk18on>1.86</versions.bouncycastle-bcpkix-jdk18on>
+        <versions.jwt>4.6.2</versions.jwt>
+        <versions.jwks-rsa>0.24.2</versions.jwks-rsa>
+        <versions.bouncycastle-bcpkix-jdk18on>1.87</versions.bouncycastle-bcpkix-jdk18on>
         <versions.hardwood>1.1.0.Beta2</versions.hardwood>
 
         <versions.hamcrest>2.2</versions.hamcrest>
-        <versions.mockito>5.23.0</versions.mockito>
-        <versions.jqwik>1.10.1</versions.jqwik>
+        <versions.mockito>5.25.0</versions.mockito>
+        <versions.jqwik>1.10.2</versions.jqwik>
         <versions.jdbc>42.7.13</versions.jdbc>
 
         <versions.jmh>1.37</versions.jmh>
@@ -367,7 +367,7 @@
         <versions.plugin.compiler>3.16.0</versions.plugin.compiler>
         <versions.plugin.surefire>3.6.1</versions.plugin.surefire>
         <versions.plugin.checkstyle>3.6.0</versions.plugin.checkstyle>
-        <versions.plugin.puppycrawl>14.3.0</versions.plugin.puppycrawl>
+        <versions.plugin.puppycrawl>14.5.0</versions.plugin.puppycrawl>
         <versions.plugin.toolchains>4.5.0</versions.plugin.toolchains>
         <versions.plugin.jacoco>0.8.16</versions.plugin.jacoco>
         <versions.plugin.forbiddenapis>3.11</versions.plugin.forbiddenapis>
