@@ -165,7 +165,8 @@ public class OpenDALBlobContainerTest extends ESTestCase {
                 return Map.of("root", tempDir.toString());
             }
         };
-        try (Operator operator = AsyncOperator.of(config, executor).blocking()) {
+        try (AsyncOperator asyncOperator = AsyncOperator.of(config, executor);
+             Operator operator = asyncOperator.blocking()) {
             BlobPath blobPath = new BlobPath();
             OpenDALBlobContainer container = new OpenDALBlobContainer(blobPath, operator, 1024);
             String blobPrefix = "prefix";
@@ -199,7 +200,8 @@ public class OpenDALBlobContainerTest extends ESTestCase {
                 return Map.of("root", tempDir.toString());
             }
         };
-        try (Operator operator = AsyncOperator.of(config, executor).blocking()) {
+        try (AsyncOperator asyncOperator = AsyncOperator.of(config, executor);
+             Operator operator = asyncOperator.blocking()) {
             String basePath = "base";
             BlobPath blobPath = new BlobPath().add(basePath);
             OpenDALBlobContainer container = new OpenDALBlobContainer(blobPath, operator, 1024);

@@ -31,6 +31,7 @@ import org.elasticsearch.common.settings.Settings;
 import io.crate.execution.engine.collect.files.FileInput;
 import io.crate.execution.engine.collect.files.FileInputFactory;
 import io.crate.opendal.OpenDALFileInput;
+import io.crate.opendal.Operators;
 import io.crate.opendal.SharedAsyncExecutor;
 
 public class AzureFileInputFactory implements FileInputFactory {
@@ -45,11 +46,11 @@ public class AzureFileInputFactory implements FileInputFactory {
     public FileInput create(URI uri, Settings withClauseOptions) {
         AzureURI azureURI = AzureURI.of(uri);
         Map<String, String> config = OperatorHelper.config(azureURI, withClauseOptions, true);
-        Operator operator = AsyncOperator.of(
+        Operator operator = Operators.blocking(AsyncOperator.of(
             AzureCopyPlugin.OPEN_DAL_SCHEME,
             config,
             sharedAsyncExecutor.asyncExecutor()
-        ).blocking();
+        ));
         return new OpenDALFileInput(
             operator,
             URI.create(azureURI.resourcePath()),

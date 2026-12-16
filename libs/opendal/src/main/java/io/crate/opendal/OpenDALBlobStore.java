@@ -46,9 +46,9 @@ public class OpenDALBlobStore implements BlobStore {
             .maxTimes(maxRetries)
             .jitter(jitter)
             .build();
-        this.operator = AsyncOperator.of(config, executor)
-            .layer(retryLayer)
-            .blocking();
+        try (AsyncOperator asyncOperator = AsyncOperator.of(config, executor)) {
+            this.operator = Operators.blocking(asyncOperator.layer(retryLayer));
+        }
         this.bufferSize = bufferSize;
     }
 

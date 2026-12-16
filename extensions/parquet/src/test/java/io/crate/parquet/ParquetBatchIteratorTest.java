@@ -831,9 +831,10 @@ public class ParquetBatchIteratorTest extends CrateDummyClusterServiceUnitTest {
         DocTableInfo table = e.resolveTableInfo("doc.taxi");
         List<Reference> columns = List.of(table.getReadReference(ColumnIdent.of("trip_distance")));
 
-        try (AsyncExecutor tokioExecutor = AsyncExecutor.createTokioExecutor(1)) {
-            ServiceConfig.Memory memory = ServiceConfig.Memory.builder().build();
-            Operator operator = AsyncOperator.of(memory, tokioExecutor).blocking();
+        ServiceConfig.Memory memory = ServiceConfig.Memory.builder().build();
+        try (AsyncExecutor tokioExecutor = AsyncExecutor.createTokioExecutor(1);
+             AsyncOperator asyncOperator = AsyncOperator.of(memory, tokioExecutor);
+             Operator operator = asyncOperator.blocking()) {
             List<InputFile> inputFiles = new ArrayList<>();
             for (Path p : parquetFile) {
                 operator.write(p.toString(), Files.readAllBytes(p));
