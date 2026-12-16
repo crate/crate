@@ -32,11 +32,9 @@ import io.crate.replication.logical.action.CreatePublicationRequest;
 import io.crate.replication.logical.action.CreateSubscriptionRequest;
 import io.crate.role.Roles;
 
-/**
- * Implements the logic behind the logical replication actions.
- * The implementation is loaded via {@link ServiceLoader}. If the distribution doesn't contain one,
- * {@link UnavailableLogicalReplicationProvider} is used and logical replication can't be used.
- */
+/// Implements the logic behind some of the logical replication actions.
+/// The implementation is loaded via a [ServiceLoader].
+/// If the distribution doesn't contain an implementation, then the [UnavailableLogicalReplicationProvider] is used.
 public interface LogicalReplicationProvider {
 
     static LogicalReplicationProvider load() {
