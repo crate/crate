@@ -21,15 +21,15 @@
 
 package io.crate.expression.reference;
 
-import io.crate.common.collections.Maps;
-import io.crate.execution.engine.collect.NestableCollectExpression;
-import io.crate.expression.NestableInput;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+
+import io.crate.collections.Maps;
+import io.crate.execution.engine.collect.NestableCollectExpression;
+import io.crate.expression.NestableInput;
 
 public final class MapLookupByPathExpression<T> implements NestableCollectExpression<T, Object> {
 

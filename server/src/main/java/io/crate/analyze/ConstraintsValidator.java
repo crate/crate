@@ -25,7 +25,7 @@ import java.util.Collection;
 import java.util.Locale;
 import java.util.Map;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.Reference;

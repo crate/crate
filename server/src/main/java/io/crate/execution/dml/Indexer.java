@@ -47,9 +47,9 @@ import org.elasticsearch.index.mapper.ParsedDocument;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.analyze.SymbolEvaluator;
+import io.crate.collections.Maps;
 import io.crate.common.annotations.VisibleForTesting;
 import io.crate.common.collections.Lists;
-import io.crate.common.collections.Maps;
 import io.crate.data.Input;
 import io.crate.data.Row;
 import io.crate.execution.dml.ValueIndexer.Synthetics;

@@ -21,7 +21,7 @@
 
 package io.crate.geo;
 
-import static io.crate.testing.Asserts.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
@@ -43,7 +43,7 @@ import org.locationtech.spatial4j.shape.Shape;
 import org.locationtech.spatial4j.shape.jts.JtsGeometry;
 import org.locationtech.spatial4j.shape.jts.JtsPoint;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 
 public class GeoJSONUtilsTest {
 

@@ -32,7 +32,7 @@ import org.elasticsearch.common.io.stream.Writeable;
 import org.elasticsearch.common.xcontent.XContentParser;
 import org.jspecify.annotations.Nullable;
 
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 
 /**
  * Represents JWT token payload.

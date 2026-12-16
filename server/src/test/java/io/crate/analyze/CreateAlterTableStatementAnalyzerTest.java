@@ -53,7 +53,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import io.crate.analyze.TableElementsAnalyzer.RefBuilder;
-import io.crate.common.collections.Maps;
+import io.crate.collections.Maps;
 import io.crate.data.Row;
 import io.crate.data.RowN;
 import io.crate.exceptions.ColumnUnknownException;

@@ -37,8 +37,8 @@ import org.elasticsearch.common.compress.CompressedXContent;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.Constants;
+import io.crate.collections.Maps;
 import io.crate.common.annotations.VisibleForTesting;
-import io.crate.common.collections.Maps;
 import io.crate.metadata.IndexName;
 import io.crate.metadata.IndexParts;
 import io.crate.server.xcontent.XContentHelper;

@@ -24,8 +24,8 @@ package io.crate.expression.reference.doc.lucene;
 import java.util.List;
 import java.util.Map;
 
+import io.crate.collections.Maps;
 import io.crate.common.collections.Lists;
-import io.crate.common.collections.Maps;
 import io.crate.metadata.ColumnIdent;
 
 public interface StoredRow {

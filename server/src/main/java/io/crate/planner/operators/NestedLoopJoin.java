@@ -38,8 +38,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 import io.crate.analyze.OrderBy;
+import io.crate.collections.Maps;
 import io.crate.common.collections.Lists;
-import io.crate.common.collections.Maps;
 import io.crate.common.collections.Tuple;
 import io.crate.data.Row;
 import io.crate.execution.dsl.phases.MergePhase;
