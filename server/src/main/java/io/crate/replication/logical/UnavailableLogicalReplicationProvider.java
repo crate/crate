@@ -32,7 +32,7 @@ import io.crate.replication.logical.action.CreatePublicationRequest;
 import io.crate.replication.logical.action.CreateSubscriptionRequest;
 import io.crate.role.Roles;
 
-final class UnavailableLogicalReplicationProvider implements LogicalReplicationProvider {
+public final class UnavailableLogicalReplicationProvider implements LogicalReplicationProvider {
 
     @Override
     public ClusterState createPublication(ClusterState currentState, CreatePublicationRequest request, Roles roles) {
