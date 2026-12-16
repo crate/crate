@@ -140,4 +140,34 @@ public class SplitPointsTest extends CrateDummyClusterServiceUnitTest {
             isScopedSymbol("i"),
             isScopedSymbol("x"));
     }
+
+    @Test
+    public void test_column_before_window_function_in_same_expression_is_collected() {
+        QueriedSelectRelation relation = e.analyze("select i + count(*) over (order by x) from t1");
+        SplitPoints splitPoints = SplitPointsBuilder.create(relation);
+
+        assertThat(splitPoints.toCollect()).satisfiesExactlyInAnyOrder(
+            isReference("i"),
+            isReference("x"));
+    }
+
+    @Test
+    public void test_column_before_table_function_in_same_expression_is_collected() {
+        QueriedSelectRelation relation = e.analyze("select i + unnest([1, 2]) from t1");
+        SplitPoints splitPoints = SplitPointsBuilder.create(relation);
+
+        assertThat(splitPoints.toCollect()).satisfiesExactly(isReference("i"));
+    }
+
+    // tracks a bug: https://github.com/crate/crate/issues/20881
+    @Test
+    public void test_fields_used_together_with_window_function_in_same_expression_are_collected() {
+        QueriedSelectRelation relation = e.analyze(
+            "select case when a.i is not null then count(*) over (order by a.x) else 0 end from t1 a");
+        SplitPoints splitPoints = SplitPointsBuilder.create(relation);
+
+        assertThat(splitPoints.toCollect()).satisfiesExactlyInAnyOrder(
+            isScopedSymbol("i"),
+            isScopedSymbol("x"));
+    }
 }
