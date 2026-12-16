@@ -374,7 +374,7 @@
         <versions.spatial4j>0.8</versions.spatial4j>
         <versions.jts>1.20.0</versions.jts>
         <versions.tdigest>3.3</versions.tdigest>
-        <versions.datasketches>9.0.0</versions.datasketches>
+        <versions.datasketches>9.1.0</versions.datasketches>
         <versions.hdrhistogram>2.2.2</versions.hdrhistogram>
         <versions.caffeine>3.3.1</versions.caffeine>
         <versions.jodatime>2.15.2</versions.jodatime>
