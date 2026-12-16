@@ -178,7 +178,8 @@ public final class SourceParser {
 
     private Object parseArray(XContentParser parser,
                               DataType<?> type,
-                              Map<String, Required> requiredColumns) throws IOException {
+                              Map<String, Required> requiredColumns,
+                              boolean includeUnknown) throws IOException {
         if (type instanceof GeoPointType || type instanceof FloatVectorType) {
             return type.implicitCast(parser.list());
         } else {
@@ -196,7 +197,7 @@ public final class SourceParser {
                 type = arrayType.innerType();
             }
             for (; token != null && token != XContentParser.Token.END_ARRAY; token = parser.nextToken()) {
-                values.add(parseValue(parser, type, requiredColumns, false));
+                values.add(parseValue(parser, type, requiredColumns, includeUnknown));
             }
             return values;
         }
@@ -281,7 +282,7 @@ public final class SourceParser {
                               boolean includeUnknown) throws IOException {
         return switch (parser.currentToken()) {
             case VALUE_NULL -> null;
-            case START_ARRAY -> parseArray(parser, type, requiredColumns);
+            case START_ARRAY -> parseArray(parser, type, requiredColumns, includeUnknown);
             case START_OBJECT -> parseObject(parser, requiredColumns, includeUnknown);
             case VALUE_STRING -> isUndefined(type) ? parser.text() : parseByType(parser, type);
             case VALUE_NUMBER -> isUndefined(type) ? numberValue(parser.numberValue()) : parseByType(parser, type);
