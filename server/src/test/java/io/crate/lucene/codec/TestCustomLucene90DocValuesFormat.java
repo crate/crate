@@ -1077,4 +1077,213 @@ public class TestCustomLucene90DocValuesFormat extends BaseDocValuesFormatTestCa
             }
         }
     }
+
+    @Test
+    public void testDenseBinaryValuesBulkFetch() throws Exception {
+        doTestDenseBinaryValuesBulkFetch(true);
+        doTestDenseBinaryValuesBulkFetch(false);
+    }
+
+    private void doTestDenseBinaryValuesBulkFetch(boolean fixedLength) throws Exception {
+        final int numDocs = 512;
+        final BytesRef[] expected = new BytesRef[numDocs];
+        for (int i = 0; i < numDocs; i++) {
+            int length = fixedLength ? 8 : 1 + random().nextInt(32);
+            byte[] bytes = new byte[length];
+            random().nextBytes(bytes);
+            expected[i] = new BytesRef(bytes);
+        }
+
+        Directory dir = newDirectory();
+        IndexWriterConfig conf = new IndexWriterConfig(new MockAnalyzer(random()));
+        conf.setCodec(getCodec());
+        conf.setMergeScheduler(new SerialMergeScheduler());
+        IndexWriter writer = new IndexWriter(dir, conf);
+        for (int i = 0; i < numDocs; i++) {
+            Document doc = new Document();
+            doc.add(new BinaryDocValuesField("binary", expected[i]));
+            writer.addDocument(doc);
+        }
+        writer.forceMerge(1);
+
+        try (DirectoryReader reader = DirectoryReader.open(writer)) {
+            BinaryDocValues values = reader.leaves().get(0).reader().getBinaryDocValues("binary");
+            BinaryDocValues singleValues = reader.leaves().get(0).reader().getBinaryDocValues("binary");
+            assertBulkBinaryValues(values, singleValues, expected, 0, 128, 1, fixedLength);
+            assertBulkBinaryValues(values, singleValues, expected, 17, 128, 1, fixedLength);
+            assertBulkBinaryValues(values, singleValues, expected, 0, 128, 2, fixedLength);
+        }
+
+        writer.close();
+        dir.close();
+    }
+
+    private static void assertBulkBinaryValues(BinaryDocValues values,
+                                               BinaryDocValues singleValues,
+                                               BytesRef[] expected,
+                                               int startDoc,
+                                               int size,
+                                               int docStep,
+                                               boolean fixedLength) throws IOException {
+        int[] docs = new int[size];
+        BytesRef[] actual = new BytesRef[size];
+        for (int i = 0; i < size; i++) {
+            docs[i] = startDoc + i * docStep;
+        }
+
+        values.binaryValues(size, docs, actual);
+        if (size != 0) {
+            assertEquals(docs[size - 1], values.docID());
+        }
+        for (int i = 0; i < size; i++) {
+            assertTrue(singleValues.advanceExact(docs[i]));
+            BytesRef singleValue = BytesRef.deepCopyOf(singleValues.binaryValue());
+            assertEquals(
+                "fixedLength=" + fixedLength + " doc=" + docs[i] + " startDoc=" + startDoc + " docStep=" + docStep,
+                singleValue,
+                actual[i]);
+            assertEquals("fixedLength=" + fixedLength + " doc=" + docs[i], expected[docs[i]], singleValue);
+        }
+
+        // Verify offset-aware variant produces identical results
+        if (size > 2) {
+            int docsOffset = 1;
+            int sliceSize = size - 2;
+            BytesRef sentinel = new BytesRef("SENTINEL");
+            BytesRef[] offsetActual = new BytesRef[sliceSize + 4];
+            int valuesOffset = 2;
+            Arrays.fill(offsetActual, sentinel);
+            values.binaryValues(sliceSize, docs, docsOffset, offsetActual, valuesOffset);
+            for (int i = 0; i < sliceSize; i++) {
+                assertEquals(
+                    "offset variant mismatch at i=" + i + " fixedLength=" + fixedLength,
+                    actual[docsOffset + i],
+                    offsetActual[valuesOffset + i]);
+            }
+            // sentinel positions should be untouched
+            assertSame(sentinel, offsetActual[0]);
+            assertSame(sentinel, offsetActual[1]);
+            assertSame(sentinel, offsetActual[valuesOffset + sliceSize]);
+        }
+    }
+
+    @Test
+    public void testSparseBinaryValuesBulkFetch() throws Exception {
+        final int numDocs = 512;
+        final BytesRef[] expected = new BytesRef[numDocs];
+        // Only even-numbered docs have binary values
+        for (int i = 0; i < numDocs; i++) {
+            if (i % 2 == 0) {
+                byte[] bytes = new byte[8];
+                random().nextBytes(bytes);
+                expected[i] = new BytesRef(bytes);
+            }
+        }
+
+        Directory dir = newDirectory();
+        IndexWriterConfig conf = new IndexWriterConfig(new MockAnalyzer(random()));
+        conf.setCodec(getCodec());
+        conf.setMergeScheduler(new SerialMergeScheduler());
+        IndexWriter writer = new IndexWriter(dir, conf);
+        for (int i = 0; i < numDocs; i++) {
+            Document doc = new Document();
+            if (expected[i] != null) {
+                doc.add(new BinaryDocValuesField("binary", expected[i]));
+            }
+            writer.addDocument(doc);
+        }
+        writer.forceMerge(1);
+
+        try (DirectoryReader reader = DirectoryReader.open(writer)) {
+            BinaryDocValues values = reader.leaves().get(0).reader().getBinaryDocValues("binary");
+            BinaryDocValues singleValues = reader.leaves().get(0).reader().getBinaryDocValues("binary");
+
+            // Request a mix of docs with and without values
+            int size = 64;
+            int[] docs = new int[size];
+            BytesRef[] actual = new BytesRef[size];
+            for (int i = 0; i < size; i++) {
+                docs[i] = i * 4; // every 4th doc: even (has value) and odd (no value) mix
+            }
+
+            values.binaryValues(size, docs, actual);
+            for (int i = 0; i < size; i++) {
+                if (singleValues.advanceExact(docs[i])) {
+                    BytesRef singleValue = BytesRef.deepCopyOf(singleValues.binaryValue());
+                    assertNotNull("doc " + docs[i] + " should have a value", actual[i]);
+                    assertEquals("doc " + docs[i], singleValue, actual[i]);
+                } else {
+                    assertNull("doc " + docs[i] + " should be null", actual[i]);
+                }
+            }
+
+            // Test size == 0 edge case
+            BinaryDocValues zeroValues = reader.leaves().get(0).reader().getBinaryDocValues("binary");
+            int docIdBefore = zeroValues.docID();
+            zeroValues.binaryValues(0, new int[0], new BytesRef[0]);
+            assertEquals(docIdBefore, zeroValues.docID());
+        }
+
+        writer.close();
+        dir.close();
+    }
+
+    @Test
+    public void testSparseDISIStoredInSeparateFile() throws Exception {
+        // A .dvp always gets a header + footer, so just checking it exists proves nothing. Instead
+        // compare a sparse field against a dense-only baseline: only the sparse one should write an
+        // IndexedDISI, so its .dvp must be bigger.
+        final int numDocs = 512;
+
+        // Dense baseline: no IndexedDISI, so .dvp is just header + footer.
+        final long denseDvpBytes;
+        try (Directory dir = newDirectory()) {
+            IndexWriterConfig conf = new IndexWriterConfig(new MockAnalyzer(random()))
+                .setCodec(getCodec())
+                .setMergeScheduler(new SerialMergeScheduler())
+                .setUseCompoundFile(false); // keep .dvp visible in the listing
+            try (IndexWriter writer = new IndexWriter(dir, conf)) {
+                for (int i = 0; i < numDocs; i++) {
+                    Document doc = new Document();
+                    doc.add(new NumericDocValuesField("dv", i)); // every doc -> dense
+                    writer.addDocument(doc);
+                }
+                writer.forceMerge(1);
+            }
+            denseDvpBytes = totalBytes(dir, CustomLucene90DocValuesFormat.DISI_EXTENSION);
+            assertTrue("a segment with doc values should always have a .dvp", denseDvpBytes > 0);
+        }
+
+        // Sparse field: only some docs have a value, so we expect an IndexedDISI in .dvp.
+        try (Directory dir = newDirectory()) {
+            IndexWriterConfig conf = new IndexWriterConfig(new MockAnalyzer(random()))
+                .setCodec(getCodec())
+                .setMergeScheduler(new SerialMergeScheduler())
+                .setUseCompoundFile(false);
+            try (IndexWriter writer = new IndexWriter(dir, conf)) {
+                for (int i = 0; i < numDocs; i++) {
+                    Document doc = new Document();
+                    if (i % 2 == 0) { // only even docs -> sparse
+                        doc.add(new NumericDocValuesField("dv", i));
+                    }
+                    writer.addDocument(doc);
+                }
+                writer.forceMerge(1);
+            }
+            final long sparseDvpBytes = totalBytes(dir, CustomLucene90DocValuesFormat.DISI_EXTENSION);
+            assertTrue(
+                "sparse IndexedDISI should live in .dvp (sparse=" + sparseDvpBytes + "B, dense=" + denseDvpBytes + "B)",
+                sparseDvpBytes > denseDvpBytes);
+        }
+    }
+
+    private static long totalBytes(Directory dir, String extension) throws IOException {
+        long total = 0;
+        for (String file : dir.listAll()) {
+            if (file.endsWith("." + extension)) {
+                total += dir.fileLength(file);
+            }
+        }
+        return total;
+    }
 }
