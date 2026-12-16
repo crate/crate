@@ -295,4 +295,37 @@ public class WindowAggTest extends CrateDummyClusterServiceUnitTest {
         assertThat(symbol).isExactlyInstanceOf(WindowFunction.class);
         return ((WindowFunction) symbol).windowDefinition();
     }
+
+    // tracks a bug: https://github.com/crate/crate/issues/20881
+    @Test
+    public void test_column_of_outer_joined_relation_used_together_with_window_function_is_collected() throws Exception {
+        var executor = SQLExecutor.of(clusterService)
+            .addTable("CREATE TABLE t1 (i INT, j INT, t TEXT)")
+            .addTable("CREATE TABLE t2 (i INT)");
+        LogicalPlan plan = executor.logicalPlan(
+            """
+            SELECT r1.i,
+                   CASE WHEN r2.i IS NOT NULL
+                        THEN count(*) OVER (ORDER BY r2.t)
+                        ELSE 0
+                   END AS w
+            FROM (t1 AS r0 INNER JOIN t2 AS r1 ON r0.i <= r1.i)
+            FULL JOIN t1 AS r2 ON r0.i = r2.j
+            """
+        );
+        assertThat(plan).isEqualTo(
+            """
+            Eval[i, CASE WHEN (NOT (i IS NULL)) THEN count(*) OVER (ORDER BY t ASC) ELSE 0 END AS w]
+              └ WindowAgg[i, i, i, j, t] | [count(*) OVER (ORDER BY t ASC)]
+                └ NestedLoopJoin[FULL | (i = j)]
+                  ├ NestedLoopJoin[INNER | (i <= i)]
+                  │  ├ Rename[i] AS r0
+                  │  │  └ Collect[doc.t1 | [i] | true]
+                  │  └ Rename[i] AS r1
+                  │    └ Collect[doc.t2 | [i] | true]
+                  └ Rename[i, j, t] AS r2
+                    └ Collect[doc.t1 | [i, j, t] | true]
+            """
+        );
+    }
 }
