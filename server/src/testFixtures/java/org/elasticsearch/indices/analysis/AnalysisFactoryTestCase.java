@@ -222,7 +222,14 @@ public abstract class AnalysisFactoryTestCase extends ESTestCase {
         entry("persianstem", Void.class),
         entry("spanishpluralstem", Void.class),
         // LUCENE 9.7.0 upgrade
-        entry("word2vecsynonym", Void.class)
+        entry("word2vecsynonym", Void.class),
+        // LUCENE 10.6.0 upgrade
+        // https://github.com/apache/lucene/pull/16371
+        entry("casefolding", MovedToAnalysisCommon.class),
+        // https://github.com/apache/lucene/pull/16717
+        entry("thainormalization", MovedToAnalysisCommon.class),
+        // https://github.com/apache/lucene/pull/16720
+        entry("thairepeat", MovedToAnalysisCommon.class)
     );
 
     static final Map<String, Class<?>> KNOWN_CHARFILTERS = Map.of(
@@ -232,7 +239,10 @@ public abstract class AnalysisFactoryTestCase extends ESTestCase {
         // TODO: these charfilters are not yet exposed: useful?
         // handling of zwnj for persian
         "persian", Void.class,
-        "cjkwidth", Void.class
+        "cjkwidth", Void.class,
+        // LUCENE 10.6.0 upgrade
+        // https://github.com/apache/lucene/pull/16717
+        "thai", MovedToAnalysisCommon.class
     );
 
     /**

@@ -21,7 +21,6 @@ package io.crate.analysis.common;
 
 
 import static io.crate.testing.Asserts.assertThat;
-import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -40,7 +39,7 @@ public class CommonAnalyzerITest extends IntegTestCase {
     @After
     public void dropCustomAnalyzers() {
         for (String analyzer : List.of(
-            "myanalyzer", "myotheranalyzer", "shingle_default", "comma_separation_analyzer")) {
+            "myanalyzer", "myotheranalyzer", "shingle_default", "comma_separation_analyzer", "thai_folding")) {
             try {
                 execute("DROP ANALYZER " + analyzer);
             } catch (Exception e) {
@@ -83,7 +82,7 @@ public class CommonAnalyzerITest extends IntegTestCase {
         assertThat(response.rowCount()).isEqualTo(1L);
 
         execute("select * from information_schema.routines");
-        assertThat(response.rowCount()).isEqualTo(124L);
+        assertThat(response.rowCount()).isEqualTo(128L);
     }
 
     @Test

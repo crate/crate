@@ -623,6 +623,21 @@ Normalizes token text to lower case.
 language
     For options, see :ref:`language-analyzer` analyzer.
 
+.. _case-folding-tokenfilter:
+
+``case_folding``
+----------------
+
+``type='case_folding'``
+
+Normalizes token text by applying `Unicode simple case folding`_.
+
+Unlike ``lowercase``, case folding maps characters which have multiple lower
+case forms to a single form. For example, the Greek final sigma ``ς`` is folded
+to ``σ``, so that ``ΟΔΥΣΣΕΥΣ`` and ``οδυσσευς`` result in the same term.
+
+.. _Unicode simple case folding: https://www.unicode.org/Public/latest/ucd/CaseFolding.txt
+
 .. _ngram-tokenfilter:
 
 ``ngram``
@@ -1133,8 +1148,26 @@ Available languages:
 * scandinavian
 * serbian
 * sorani
+* thai
 
 .. vale on
+
+The ``thai_normalization`` filter handles common orthographic variations of Thai
+text, for example it replaces a double Sara E (``เเ``) with Sara Ae (``แ``),
+recomposes a decomposed Sara Am, reorders misplaced tone marks and removes
+duplicated diacritics and zero-width characters.
+
+.. _thai-repeat-tokenfilter:
+
+``thai_repeat``
+---------------
+
+``type='thai_repeat'``
+
+Handles the Thai Maiyamok (``ๆ``) character which denotes the repetition of the
+preceding word. A standalone ``ๆ`` token is replaced with the preceding term,
+and a trailing ``ๆ`` is stripped from a token and the token is emitted twice.
+For example, ``เด็กๆ`` results in the terms ``เด็ก``, ``เด็ก``.
 
 .. _scandinavian-folding-tokenfilter:
 
@@ -1384,6 +1417,21 @@ pattern
 replacement
     Replacement string, can reference replaced text by ``$1`` like references
     (first matched element)
+
+.. _thai-charfilter:
+
+``thai``
+--------
+
+``type='thai'``
+
+Normalizes Thai text before tokenization, which helps the :ref:`thai
+<thai-tokenizer>` tokenizer to find the correct word boundaries.
+
+It removes zero-width characters, replaces a double Sara E (``เเ``) with Sara Ae
+(``แ``), recomposes a decomposed Sara Am, removes duplicated diacritics and tone
+marks, reorders misplaced tone marks and replaces Lakkhangyao (``ๅ``) with Sara
+Aa (``า``) unless preceded by Ru (``ฤ``) or Lu (``ฦ``).
 
 .. _keeptypes-tokenfilter:
 

@@ -31,16 +31,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.elasticsearch.action.admin.cluster.settings.ClusterUpdateSettingsAction;
 import org.elasticsearch.action.admin.cluster.settings.ClusterUpdateSettingsRequest;
 import org.elasticsearch.common.settings.Settings;
 import org.jspecify.annotations.Nullable;
-import io.crate.common.annotations.VisibleForTesting;
 
 import io.crate.analyze.AnalyzedCreateAnalyzer;
 import io.crate.analyze.SymbolEvaluator;
+import io.crate.common.annotations.VisibleForTesting;
 import io.crate.common.collections.Tuple;
 import io.crate.data.Row;
 import io.crate.data.Row1;
@@ -57,6 +58,8 @@ import io.crate.planner.operators.SubQueryResults;
 import io.crate.sql.tree.GenericProperties;
 
 public class CreateAnalyzerPlan implements Plan {
+
+    private static final Set<String> CHAR_FILTERS_WITHOUT_PARAMETERS = Set.of("html_strip", "thai");
 
     private final AnalyzedCreateAnalyzer createAnalyzer;
 
@@ -327,7 +330,7 @@ public class CreateAnalyzerPlan implements Plan {
     }
 
     private static void validateCharFilterProperties(String type, GenericProperties<?> properties) {
-        if (properties.isEmpty() && !type.equals("html_strip")) {
+        if (properties.isEmpty() && !CHAR_FILTERS_WITHOUT_PARAMETERS.contains(type)) {
             throw new IllegalArgumentException(String.format(
                 Locale.ENGLISH, "CHAR_FILTER of type '%s' needs additional parameters", type));
         }
