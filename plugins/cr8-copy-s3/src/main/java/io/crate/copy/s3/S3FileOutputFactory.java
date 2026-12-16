@@ -34,6 +34,7 @@ import io.crate.opendal.S3Env;
 import io.crate.execution.engine.export.FileOutput;
 import io.crate.execution.engine.export.FileOutputFactory;
 import io.crate.opendal.OpenDALFileOutput;
+import io.crate.opendal.Operators;
 
 public class S3FileOutputFactory implements FileOutputFactory {
 
@@ -48,7 +49,7 @@ public class S3FileOutputFactory implements FileOutputFactory {
     public FileOutput create(URI uri, Settings withClause) {
         S3URI s3uri = S3URI.of(uri);
         S3 s3 = S3Env.getServiceConfig(s3uri, withClause);
-        Operator operator = AsyncOperator.of(s3, executor).blocking();
+        Operator operator = Operators.blocking(AsyncOperator.of(s3, executor));
         return new OpenDALFileOutput(operator, s3uri.path());
     }
 }

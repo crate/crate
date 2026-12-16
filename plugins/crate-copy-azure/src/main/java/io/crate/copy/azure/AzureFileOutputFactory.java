@@ -32,6 +32,7 @@ import org.elasticsearch.common.settings.Settings;
 import io.crate.execution.engine.export.FileOutput;
 import io.crate.execution.engine.export.FileOutputFactory;
 import io.crate.opendal.OpenDALFileOutput;
+import io.crate.opendal.Operators;
 
 public class AzureFileOutputFactory implements FileOutputFactory {
 
@@ -45,7 +46,7 @@ public class AzureFileOutputFactory implements FileOutputFactory {
     public FileOutput create(URI uri, Settings withClauseOptions) {
         AzureURI azureURI = AzureURI.of(uri);
         Map<String, String> config = OperatorHelper.config(azureURI, withClauseOptions, false);
-        Operator operator = AsyncOperator.of(AzureCopyPlugin.OPEN_DAL_SCHEME, config, executor).blocking();
+        Operator operator = Operators.blocking(AsyncOperator.of(AzureCopyPlugin.OPEN_DAL_SCHEME, config, executor));
         return new OpenDALFileOutput(operator, azureURI.resourcePath());
     }
 }

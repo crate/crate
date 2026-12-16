@@ -59,6 +59,7 @@ import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.Reference;
 import io.crate.metadata.RelationMetadata;
 import io.crate.metadata.TransactionContext;
+import io.crate.opendal.Operators;
 import io.crate.opendal.S3Env;
 import io.crate.opendal.S3URI;
 import io.crate.opendal.SharedAsyncExecutor;
@@ -90,7 +91,7 @@ public class ParquetForeignDataWrapper implements ForeignDataWrapper {
             } else if (scheme.equals("s3")) {
                 S3URI s3uri = S3URI.of(URI.create(p));
                 S3 s3 = S3Env.getServiceConfig(s3uri, options);
-                Operator operator = AsyncOperator.of(s3, asyncExecutor).blocking();
+                Operator operator = Operators.blocking(AsyncOperator.of(s3, asyncExecutor));
                 inputFiles.add(new OpenDALInputFile(operator, s3uri.path()));
             } else {
                 IOUtils.closeWhileHandlingException(inputFiles);
