@@ -49,6 +49,9 @@ Fixes
 - Fixed an issue that caused a partition column to return ``NULL`` after it was
   renamed if it had been queried before the rename.
 
+- Fixed an issue where undeclared sub-columns were omitted when reading arrays
+  of ignored objects with declared sub-columns.
+
 - Fixed an issue where selecting an array and an object with a child column that
   has the same name as the array could return ``NULL`` instead of the array
   value if the statement also contained a ``WHERE`` clause with an equal filter
