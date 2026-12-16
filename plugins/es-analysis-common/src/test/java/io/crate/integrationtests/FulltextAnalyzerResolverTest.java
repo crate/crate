@@ -28,7 +28,6 @@ import static io.crate.metadata.FulltextAnalyzerResolver.CustomType.TOKEN_FILTER
 import static io.crate.protocols.postgres.PGErrorStatus.INTERNAL_ERROR;
 import static io.crate.testing.Asserts.assertThat;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -299,7 +298,7 @@ public class FulltextAnalyzerResolverTest extends IntegTestCase {
         Collections.sort(tokenFilters);
         assertThat(String.join(", ", tokenFilters))
             .isEqualTo("apostrophe, arabic_normalization, arabic_stem, asciifolding, bengali_normalization, brazilian_stem, " +
-                "cjk_bigram, cjk_width, classic, common_grams, czech_stem, decimal_digit, delimited_payload, " +
+                "case_folding, cjk_bigram, cjk_width, classic, common_grams, czech_stem, decimal_digit, delimited_payload, " +
                 "dictionary_decompounder, dutch_stem, " +
                 "edge_ngram, elision, fingerprint, flatten_graph, french_stem, german_normalization, " +
                 "german_stem, hindi_normalization, hunspell, " +
@@ -309,7 +308,7 @@ public class FulltextAnalyzerResolverTest extends IntegTestCase {
                 "pattern_replace, persian_normalization, porter_stem, remove_duplicates, reverse, " +
                 "russian_stem, scandinavian_folding, scandinavian_normalization, serbian_normalization, " +
                 "shingle, snowball, sorani_normalization, standard, stemmer, stemmer_override, " +
-                "stop, synonym, trim, truncate, unique, uppercase, word_delimiter, word_delimiter_graph");
+                "stop, synonym, thai_normalization, thai_repeat, trim, truncate, unique, uppercase, word_delimiter, word_delimiter_graph");
     }
 
     @Test
@@ -317,7 +316,7 @@ public class FulltextAnalyzerResolverTest extends IntegTestCase {
         List<String> charFilters = new ArrayList<>(fulltextAnalyzerResolver.getBuiltInCharFilters());
         Collections.sort(charFilters);
         assertThat(String.join(", ", charFilters))
-            .isEqualTo("html_strip, mapping, pattern_replace");
+            .isEqualTo("html_strip, mapping, pattern_replace, thai");
     }
 
     @Test
