@@ -1690,6 +1690,39 @@ public class IndexerTest extends CrateDummyClusterServiceUnitTest {
         assertThat(source(indexer.index(item), table)).isEqualTo("{\"x\":0,\"o\":{\"a\":3,\"d\":5}}");
     }
 
+    @Test
+    public void test_replica_does_not_add_default_sub_columns_of_streamed_roots() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("create table t (x int, o object as (a int, d int default 5))");
+        DocTableInfo table = executor.resolveTableInfo("t");
+        Reference x = table.getReference(ColumnIdent.of("x"));
+        Reference o = table.getReference(ColumnIdent.of("o"));
+
+        // The primary streams `o` without `d`, e.g. for `update t set x = 1`
+        Indexer indexer = Indexer.forReplica(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(x, o)
+        );
+        assertThat(source(indexer.index(item(1, Map.of("a", 1))), table))
+            .isEqualTo("{\"x\":1,\"o\":{\"a\":1}}");
+
+        // `o` is not streamed, e.g. for `insert into t (x) values (1)`, the replica must generate it
+        indexer = Indexer.forReplica(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(x)
+        );
+        assertThat(source(indexer.index(item(1)), table))
+            .isEqualTo("{\"x\":1,\"o\":{\"d\":5}}");
+    }
+
     private static Indexer updateIndexer(SQLExecutor executor, DocTableInfo table, String updateColumn) {
         return new Indexer(
             List.of(),

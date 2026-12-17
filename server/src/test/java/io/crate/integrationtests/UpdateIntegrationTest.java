@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.elasticsearch.test.IntegTestCase;
+import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
 import io.crate.common.collections.MapBuilder;
@@ -1356,8 +1357,13 @@ public class UpdateIntegrationTest extends IntegTestCase {
     }
 
     @Test
-    public void test_update_does_not_add_default_sub_columns_of_unassigned_objects() {
-        execute("CREATE TABLE t (id INT PRIMARY KEY, x INT, c INT, o OBJECT AS (a INT, d INT))");
+    public void test_update_does_not_add_default_sub_columns_of_unassigned_objects() throws Exception {
+        execute("""
+            CREATE TABLE t (id INT PRIMARY KEY, x INT, c INT, o OBJECT AS (a INT, d INT))
+            CLUSTERED INTO 1 SHARDS
+            WITH (number_of_replicas = 1)
+            """);
+        ensureGreenIfReplicasCanBeAllocated();
         execute("INSERT INTO t (id, x, o) VALUES (1, 0, {a=1}), (2, 0, {a=1}), (3, 0, {a=1})");
         execute("REFRESH TABLE t");
         execute("ALTER TABLE t ALTER COLUMN o['d'] SET DEFAULT 5");
@@ -1367,18 +1373,68 @@ public class UpdateIntegrationTest extends IntegTestCase {
         execute("UPDATE t SET o['a'] = 2 WHERE id = 2");
         execute("UPDATE t SET o = {a=3} WHERE id = 3");
         execute("REFRESH TABLE t");
-        execute("SELECT id, x, c, o FROM t ORDER BY id");
-        assertThat(response).hasRows(
-            "1| 1| NULL| {a=1}",
-            "2| 0| NULL| {a=2}",
-            "3| 0| NULL| {a=3, d=5}"
+        assertSameOnAllCopies(
+            "SELECT id, x, c, o FROM t ORDER BY id",
+            """
+            1| 1| NULL| {a=1}
+            2| 0| NULL| {a=2}
+            3| 0| NULL| {a=3, d=5}
+            """
         );
 
         // Explicitly assigning NULL to a sub-column with a DEFAULT keeps the NULL
         execute("UPDATE t SET o['d'] = NULL WHERE id = 3");
         execute("REFRESH TABLE t");
-        execute("SELECT o FROM t WHERE id = 3");
-        assertThat(response).hasRows("{a=3, d=NULL}");
+        assertSameOnAllCopies("SELECT o FROM t WHERE id = 3", "{a=3, d=NULL}\n");
+    }
+
+    @Test
+    public void test_non_deterministic_default_sub_columns_are_consistent_on_primary_and_replica() throws Exception {
+        execute("""
+            CREATE TABLE t (id INT PRIMARY KEY, x INT, o OBJECT AS (a INT, r DOUBLE))
+            CLUSTERED INTO 1 SHARDS
+            WITH (number_of_replicas = 1)
+            """);
+        ensureGreenIfReplicasCanBeAllocated();
+        // id = 1 is stored before the DEFAULT is added
+        execute("INSERT INTO t (id, x, o) VALUES (1, 0, {a=1})");
+        execute("ALTER TABLE t ALTER COLUMN o['r'] SET DEFAULT random()");
+        execute("INSERT INTO t (id, x, o) VALUES (2, 0, {a=2})");
+        execute("REFRESH TABLE t");
+        assertSameOnAllCopies("SELECT o FROM t WHERE id = 1", "{a=1}\n");
+        String r = assertSameOnAllCopies("SELECT o['r'] FROM t WHERE id = 2", null);
+        assertThat(r).isNotEqualTo("NULL\n");
+
+        // Not assigning the object must neither add the default sub-column nor re-generate it
+        execute("UPDATE t SET x = 1");
+        execute("REFRESH TABLE t");
+        assertSameOnAllCopies("SELECT o FROM t WHERE id = 1", "{a=1}\n");
+        assertSameOnAllCopies("SELECT o['r'] FROM t WHERE id = 2", r);
+
+        // Assigning the object generates the default sub-column, the replica must use the value of the primary
+        execute("UPDATE t SET o = {a=3}");
+        execute("REFRESH TABLE t");
+        String r1 = assertSameOnAllCopies("SELECT o['r'] FROM t WHERE id = 1", null);
+        String r2 = assertSameOnAllCopies("SELECT o['r'] FROM t WHERE id = 2", null);
+        assertThat(r1).isNotEqualTo("NULL\n");
+        assertThat(r2).isNotEqualTo("NULL\n").isNotEqualTo(r);
+    }
+
+    private void ensureGreenIfReplicasCanBeAllocated() throws Exception {
+        if (cluster().numDataNodes() > 1) {
+            ensureGreen();
+        }
+    }
+
+    private String assertSameOnAllCopies(String stmt, @Nullable String expected) {
+        String first = printedTable(execute(stmt).rows());
+        if (expected != null) {
+            assertThat(first).isEqualTo(expected);
+        }
+        for (int i = 0; i < 30; i++) {
+            assertThat(printedTable(execute(stmt).rows())).isEqualTo(first);
+        }
+        return first;
     }
 
     @Test
