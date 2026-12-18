@@ -54,6 +54,7 @@ import io.crate.planner.operators.SubQueryResults;
 import io.crate.planner.optimizer.symbol.Optimizer;
 import io.crate.session.Session;
 import io.crate.types.ArrayType;
+import io.crate.types.GeoShapeType;
 import io.crate.types.ObjectType;
 
 /**
@@ -178,7 +179,7 @@ public final class WhereClauseOptimizer {
         var optimizedCastsQuery = Optimizer.optimizeCasts(query, txnCtx, nodeCtx, timeoutToken);
         EqMatches pkMatches = eqExtractor.extractMatches(pkCols, optimizedCastsQuery, txnCtx, timeoutToken);
         Set<Symbol> clusteredBy = Collections.emptySet();
-        if (table.clusteredBy() != null && isObjectOrObjectArray(table, table.clusteredBy()) == false) {
+        if (table.clusteredBy() != null && hasUnstableRoutingValue(table, table.clusteredBy()) == false) {
             EqualityExtractor.EqMatches clusteredByMatches = eqExtractor.extractParentMatches(
                 Collections.singletonList(table.clusteredBy()), optimizedCastsQuery, txnCtx, timeoutToken);
             List<List<Symbol>> clusteredBySymbols = clusteredByMatches.matches();
@@ -226,11 +227,19 @@ public final class WhereClauseOptimizer {
         );
     }
 
-    /// The routing value is created via {@code toString()} of the clustered by value. For objects this depends on
-    /// the key order of the map, so equal objects (or arrays of objects) can result in different routing values.
-    private static boolean isObjectOrObjectArray(DocTableInfo table, ColumnIdent column) {
+    /// Returns true if values which are equal can result in different routing values, in which case the routing
+    /// value of the filter value cannot be used to narrow down the shards which we query.
+    ///
+    /// - For objects (or arrays of objects) the routing value depends on the key order of the map.
+    /// - For geo shapes (or arrays of geo shapes) equality is topological, so equal shapes can have different
+    ///   representations (e.g. a polygon ring starting at a different vertex) and thus different routing values.
+    private static boolean hasUnstableRoutingValue(DocTableInfo table, ColumnIdent column) {
         Reference ref = table.getReference(column);
-        return ref != null && ArrayType.unnest(ref.valueType()).id() == ObjectType.ID;
+        if (ref == null) {
+            return false;
+        }
+        int innerTypeId = ArrayType.unnest(ref.valueType()).id();
+        return innerTypeId == ObjectType.ID || innerTypeId == GeoShapeType.ID;
     }
 
     private static List<Integer> getPartitionIndices(List<ColumnIdent> pkCols, List<ColumnIdent> partitionCols) {
