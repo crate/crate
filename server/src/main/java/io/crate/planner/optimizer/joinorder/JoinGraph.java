@@ -345,8 +345,27 @@ public record JoinGraph(List<LogicalPlan> nodes,
             @Override
             public Void visitField(ScopedSymbol s, Set<LogicalPlan> sources) {
                 LogicalPlan logicalPlan = outputsToPlan.get(s);
+                if (logicalPlan == null) {
+                    // A sub-column of an object output of an aliased relation, e.g. `a.o['k']` for
+                    // `(SELECT * FROM t) a`, is created on the fly and isn't part of any plan's outputs.
+                    // All outputs of a relation come from the same plan, so use the plan of any output
+                    // of the same relation (e.g. `a.o`).
+                    logicalPlan = findPlanOfRelation(s);
+                }
                 assert logicalPlan != null : "ScopedSymbol part of joinCondition must exist in outputsToPlan";
                 sources.add(logicalPlan);
+                return null;
+            }
+
+            @Nullable
+            private LogicalPlan findPlanOfRelation(ScopedSymbol s) {
+                for (var entry : outputsToPlan.entrySet()) {
+                    if (entry.getKey() instanceof ScopedSymbol output) {
+                        if (output.relation().equals(s.relation())) {
+                            return entry.getValue();
+                        }
+                    }
+                }
                 return null;
             }
 
