@@ -28,10 +28,10 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +44,7 @@ import io.crate.exceptions.ColumnUnknownException;
 import io.crate.exceptions.VersioningValidationException;
 import io.crate.testing.UseJdbc;
 
+@IntegTestCase.ClusterScope(minNumDataNodes = 2)
 public class UpdateIntegrationTest extends IntegTestCase {
 
     private final Setup setup = new Setup(sqlExecutor);
@@ -1354,6 +1355,83 @@ public class UpdateIntegrationTest extends IntegTestCase {
         assertThat(response).hasRows("NULL| NULL| NULL| NULL| NULL| NULL");
         execute("select a, b, i from t where id = 1");
         assertThat(response).hasRows("1| 2| 3"); // unchanged
+    }
+
+    @Test
+    public void test_update_does_not_add_default_sub_columns_of_unassigned_objects() throws Exception {
+        execute("""
+            CREATE TABLE t (id INT PRIMARY KEY, x INT, c INT, o OBJECT AS (a INT, d INT))
+            CLUSTERED INTO 1 SHARDS
+            WITH (number_of_replicas = 1)
+            """);
+        ensureGreen();
+        execute("INSERT INTO t (id, x, o) VALUES (1, 0, {a=1}), (2, 0, {a=1}), (3, 0, {a=1})");
+        execute("REFRESH TABLE t");
+        execute("ALTER TABLE t ALTER COLUMN o['d'] SET DEFAULT 5");
+        execute("ALTER TABLE t ALTER COLUMN c SET DEFAULT 7");
+
+        execute("UPDATE t SET x = 1 WHERE id = 1");
+        execute("UPDATE t SET o['a'] = 2 WHERE id = 2");
+        execute("UPDATE t SET o = {a=3} WHERE id = 3");
+        execute("REFRESH TABLE t");
+        execute("SELECT id, x, c, o FROM t ORDER BY id");
+        assertThat(response).hasRows(
+            "1| 1| NULL| {a=1}",
+            "2| 0| NULL| {a=2}",
+            "3| 0| NULL| {a=3, d=5}"
+        );
+        assertThat(getObjectOnAllShards("1")).isEqualTo(Map.of("a", 1));
+        assertThat(getObjectOnAllShards("2")).isEqualTo(Map.of("a", 2));
+        assertThat(getObjectOnAllShards("3")).isEqualTo(Map.of("a", 3, "d", 5));
+
+        // Explicitly assigning NULL to a sub-column with a DEFAULT keeps the NULL
+        execute("UPDATE t SET o['d'] = NULL WHERE id = 3");
+        execute("REFRESH TABLE t");
+        execute("SELECT o FROM t WHERE id = 3");
+        assertThat(response).hasRows("{a=3, d=NULL}");
+        assertThat(getObjectOnAllShards("3"))
+            .containsEntry("a", 3)
+            .containsEntry("d", null)
+            .hasSize(2);
+    }
+
+    @Test
+    public void test_non_deterministic_default_sub_columns_are_consistent_on_primary_and_replica() throws Exception {
+        execute("""
+            CREATE TABLE t (id INT PRIMARY KEY, x INT, o OBJECT AS (a INT, r DOUBLE))
+            CLUSTERED INTO 1 SHARDS
+            WITH (number_of_replicas = 1)
+            """);
+        ensureGreen();
+        // id = 1 is stored before the DEFAULT is added
+        execute("INSERT INTO t (id, x, o) VALUES (1, 0, {a=1})");
+        execute("ALTER TABLE t ALTER COLUMN o['r'] SET DEFAULT random()");
+        execute("INSERT INTO t (id, x, o) VALUES (2, 0, {a=2})");
+        execute("REFRESH TABLE t");
+        assertThat(getObjectOnAllShards("1")).isEqualTo(Map.of("a", 1));
+        Object r = getObjectOnAllShards("2").get("r");
+        assertThat(r).isNotNull();
+
+        // Not assigning the object must neither add the default sub-column nor re-generate it
+        execute("UPDATE t SET x = 1");
+        execute("REFRESH TABLE t");
+        assertThat(getObjectOnAllShards("1")).isEqualTo(Map.of("a", 1));
+        assertThat(getObjectOnAllShards("2")).isEqualTo(Map.of("a", 2, "r", r));
+
+        // Assigning the object generates the default sub-column, the replica must use the value of the primary
+        execute("UPDATE t SET o = {a=3}");
+        execute("REFRESH TABLE t");
+        assertThat(getObjectOnAllShards("1").get("r")).isNotNull();
+        assertThat(getObjectOnAllShards("2").get("r")).isNotNull().isNotEqualTo(r);
+    }
+
+    /// Returns the value of the object column `o` of the row with the given id of table `t`,
+    /// asserting it's the same on the primary and on the replica.
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getObjectOnAllShards(String id) throws IOException {
+        Map<String, Object> source = getSameDocOnAllShards("t", id);
+        assertThat(source).isNotNull();
+        return (Map<String, Object>) source.get("o");
     }
 
     @Test

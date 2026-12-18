@@ -528,11 +528,36 @@ public class Indexer {
             targetColumns,
             updateColumns,
             returnValues,
+            false,
             false);
     }
 
+    /// Creates an Indexer for a replica, which indexes the values streamed by the primary.
+    ///
+    /// The primary merges the values of default sub-columns into the streamed root objects
+    /// (or omits them on purpose, e.g. for an UPDATE that doesn't assign the object),
+    /// so they must not be re-generated for streamed roots.
+    public static Indexer forReplica(List<String> partitionValues,
+                                     DocTableInfo table,
+                                     Version shardVersionCreated,
+                                     TransactionContext txnCtx,
+                                     NodeContext nodeCtx,
+                                     List<Reference> targetColumns) {
+        return new Indexer(
+            partitionValues,
+            table,
+            shardVersionCreated,
+            txnCtx,
+            nodeCtx,
+            targetColumns,
+            null,
+            null,
+            false,
+            true
+        );
+    }
+
     @VisibleForTesting
-    @SuppressWarnings("unchecked")
     public Indexer(List<String> partitionValues,
                    DocTableInfo table,
                    Version shardVersionCreated,
@@ -542,6 +567,30 @@ public class Indexer {
                    @Nullable String[] updateColumns,
                    @Nullable Symbol[] returnValues,
                    boolean isOnConflictIndexer) {
+        this(
+            partitionValues,
+            table,
+            shardVersionCreated,
+            txnCtx,
+            nodeCtx,
+            targetColumns,
+            updateColumns,
+            returnValues,
+            isOnConflictIndexer,
+            false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Indexer(List<String> partitionValues,
+                    DocTableInfo table,
+                    Version shardVersionCreated,
+                    TransactionContext txnCtx,
+                    NodeContext nodeCtx,
+                    List<Reference> targetColumns,
+                    @Nullable String[] updateColumns,
+                    @Nullable Symbol[] returnValues,
+                    boolean isOnConflictIndexer,
+                    boolean isReplica) {
         // assignedColumns are columns explicitly assigned by users; updateColumns for UPDATE and targetColumns for INSERT
         List<ColumnIdent> assignedColumns;
         // insert-on-conflict: an indexer (used to index un-conflicted rows) with a child onConflictIndexer(used to index conflicted rows)
@@ -555,7 +604,8 @@ public class Indexer {
                 targetColumns,
                 updateColumns,
                 returnValues,
-                true
+                true,
+                false
             );
             this.updateToInsert = null;
             this.columns = targetColumns;
@@ -633,12 +683,17 @@ public class Indexer {
             if (targetColumns.contains(ref) || ref.granularity() == RowGranularity.PARTITION) {
                 continue;
             }
+            ColumnIdent column = ref.column();
             // never re-generate default root columns for UPDATE
-            // default sub-columns may need to be re-generated, i.e. update t set o={}, where o has default sub-cols
-            if (isUpdate && ref.column().isRoot()) {
+            // default sub-columns may need to be re-generated if one of their parents is assigned,
+            // i.e. update t set o={}, where o has default sub-cols
+            if (isUpdate && (column.isRoot() || assignedColumns.stream().noneMatch(column::isChildOf))) {
                 continue;
             }
-            ColumnIdent column = ref.column();
+            // the primary already merged the default sub-column values into the streamed root objects
+            if (isReplica && !column.isRoot() && Symbols.hasColumn(targetColumns, column.getRoot())) {
+                continue;
+            }
 
             createParentSynthetics(table, columns, column, getRef);
 

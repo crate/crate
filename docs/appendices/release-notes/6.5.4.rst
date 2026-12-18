@@ -155,3 +155,15 @@ Fixes
 - Fixed an issue causing rows to not be inserted if an element of an
   ``ARRAY(OBJECT)`` has no value for a sub-column with a ``DEFAULT`` clause
   and ``NOT NULL`` constraint. The default value is now used for such elements.
+
+- Fixed an issue that caused an ``UPDATE`` to write the ``DEFAULT`` value of a
+  sub-column of an ``OBJECT`` column into existing rows, which didn't contain
+  the sub-column, if the ``OBJECT`` column was not assigned by the ``UPDATE``,
+  e.g.::
+
+      CREATE TABLE t (id INT, x INT, o OBJECT AS (a INT, d INT));
+      INSERT INTO t (id, x, o) VALUES (1, 0, {a=1});
+      ALTER TABLE t ALTER COLUMN o['d'] SET DEFAULT 5;
+      UPDATE t SET x = 1;
+
+  resulted in ``o`` being ``{a=1, d=5}`` instead of ``{a=1}``.

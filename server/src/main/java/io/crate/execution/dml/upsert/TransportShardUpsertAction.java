@@ -306,15 +306,13 @@ public class TransportShardUpsertAction extends TransportShardAction<
             );
         } else {
             rawIndexer = null;
-            indexer = new Indexer(
+            indexer = Indexer.forReplica(
                 partitionValues,
                 tableInfo,
                 indexShard.getVersionCreated(),
                 txnCtx,
                 nodeCtx,
-                targetColumns,
-                null,
-                null
+                targetColumns
             );
         }
         for (UpsertReplicaRequest.Item item : request.items()) {

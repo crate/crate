@@ -73,8 +73,11 @@ import io.crate.exceptions.ConversionException;
 import io.crate.execution.ddl.tables.AddColumnRequest;
 import io.crate.execution.ddl.tables.AlterTableTask;
 import io.crate.execution.ddl.tables.TransportAddColumn;
+import io.crate.expression.reference.Doc;
 import io.crate.expression.reference.doc.lucene.SourceParser;
+import io.crate.expression.reference.doc.lucene.StoredRow;
 import io.crate.expression.symbol.DynamicReference;
+import io.crate.expression.symbol.Literal;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.ColumnIdent;
 import io.crate.metadata.CoordinatorTxnCtx;
@@ -1650,6 +1653,87 @@ public class IndexerTest extends CrateDummyClusterServiceUnitTest {
         );
         var item = new IndexItem.StaticItem("0", List.of(), new Object[]{-1, 0}, 0L, 0L);
         indexer.collectSchemaUpdates(item); // checks that it does not throw any IndexOutOfBoundsExceptions
+    }
+
+    @Test
+    public void test_update_adds_default_sub_columns_only_if_parent_is_assigned() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("create table t (x int, c int default 7, o object as (a int, d int default 5))");
+        DocTableInfo table = executor.resolveTableInfo("t");
+        // simulates a row stored before `ALTER TABLE t ALTER COLUMN o['d'] SET DEFAULT 5`
+        Map<String, Object> source = Map.of("x", 0, "o", Map.of("a", 1));
+        Doc doc = new Doc(1, List.of(), "1", 1, 1, 1, new StoredRow() {
+            @Override
+            public Map<String, Object> asMap() {
+                return source;
+            }
+
+            @Override
+            public String asRaw() {
+                throw new UnsupportedOperationException();
+            }
+        });
+
+        // update t set x = 1
+        Indexer indexer = updateIndexer(executor, table, "x");
+        IndexItem item = indexer.updateToInsert(doc, new Symbol[] { Literal.of(1) }, new Object[0]);
+        assertThat(source(indexer.index(item), table)).isEqualTo("{\"x\":1,\"o\":{\"a\":1}}");
+
+        // update t set o['a'] = 2
+        indexer = updateIndexer(executor, table, "o.a");
+        item = indexer.updateToInsert(doc, new Symbol[] { Literal.of(2) }, new Object[0]);
+        assertThat(source(indexer.index(item), table)).isEqualTo("{\"x\":0,\"o\":{\"a\":2}}");
+
+        // update t set o = {a=3}
+        indexer = updateIndexer(executor, table, "o");
+        item = indexer.updateToInsert(doc, new Symbol[] { Literal.of(Map.of("a", 3)) }, new Object[0]);
+        assertThat(source(indexer.index(item), table)).isEqualTo("{\"x\":0,\"o\":{\"a\":3,\"d\":5}}");
+    }
+
+    @Test
+    public void test_replica_does_not_add_default_sub_columns_of_streamed_roots() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("create table t (x int, o object as (a int, d int default 5))");
+        DocTableInfo table = executor.resolveTableInfo("t");
+        Reference x = table.getReference(ColumnIdent.of("x"));
+        Reference o = table.getReference(ColumnIdent.of("o"));
+
+        // The primary streams `o` without `d`, e.g. for `update t set x = 1`
+        Indexer indexer = Indexer.forReplica(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(x, o)
+        );
+        assertThat(source(indexer.index(item(1, Map.of("a", 1))), table))
+            .isEqualTo("{\"x\":1,\"o\":{\"a\":1}}");
+
+        // `o` is not streamed, e.g. for `insert into t (x) values (1)`, the replica must generate it
+        indexer = Indexer.forReplica(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(x)
+        );
+        assertThat(source(indexer.index(item(1)), table))
+            .isEqualTo("{\"x\":1,\"o\":{\"d\":5}}");
+    }
+
+    private static Indexer updateIndexer(SQLExecutor executor, DocTableInfo table, String updateColumn) {
+        return new Indexer(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(),
+            new String[] { updateColumn },
+            null
+        );
     }
 
     @Test
