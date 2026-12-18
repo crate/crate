@@ -70,6 +70,8 @@ public class CharacterTypeTest extends DataTypeTestCase<String> {
         assertThat(CharacterType.of(3).compare(" b          ", " a  ")).isGreaterThan(0);
         assertThat(CharacterType.of(3).compare("", " ")).isEqualTo(0);
         assertThat(CharacterType.of(3).compare("", "\n")).isGreaterThan(0);
+        // CHARACTER comparisons must use the same code point order as TEXT comparisons.
+        assertThat(CharacterType.of(1).compare("😀", "Ａ")).isGreaterThan(0);
     }
 
     @Test
