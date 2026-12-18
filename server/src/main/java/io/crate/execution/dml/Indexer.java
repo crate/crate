@@ -38,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.apache.lucene.document.Document;
@@ -144,6 +145,7 @@ public class Indexer {
         private final SymbolEvaluator symbolEval;
         private final InputFactory inputFactory;
         private final TransactionContext txnCtx;
+        private final Function<ColumnIdent, Synthetic> getSynthetic;
 
         private RefResolver(InputFactory inputFactory,
                             SymbolEvaluator symbolEval,
@@ -151,12 +153,23 @@ public class Indexer {
                             List<String> partitionValues,
                             List<Reference> targetColumns,
                             DocTableInfo table) {
+            this(inputFactory, symbolEval, txnCtx, partitionValues, targetColumns, table, _ -> null);
+        }
+
+        private RefResolver(InputFactory inputFactory,
+                            SymbolEvaluator symbolEval,
+                            TransactionContext txnCtx,
+                            List<String> partitionValues,
+                            List<Reference> targetColumns,
+                            DocTableInfo table,
+                            Function<ColumnIdent, Synthetic> getSynthetic) {
             this.inputFactory = inputFactory;
             this.symbolEval = symbolEval;
             this.txnCtx = txnCtx;
             this.partitionValues = partitionValues;
             this.targetColumns = targetColumns;
             this.table = table;
+            this.getSynthetic = getSynthetic;
         }
 
         @Override
@@ -228,6 +241,7 @@ public class Indexer {
                     defaultExpression.accept(symbolEval, Row.EMPTY).value()
                 );
             }
+            // column is a sub-column of an OBJECT or ARRAY(OBJECT) column.
             ColumnIdent root = column.getRoot();
             int rootIdx = -1;
             for (int i = 0; i < targetColumns.size(); i++) {
@@ -244,19 +258,74 @@ public class Indexer {
                 ? fromGenerated(generated)
                 : null;
             Function<IndexItem, Object> getValue = item -> {
-                Object val = Maps.getByPath(item.insertValues()[rootIndex], column.path());
-                if (val == null) {
+                Supplier<Object> generator = () -> {
+                    Synthetic synthetic = getSynthetic.apply(column);
+                    if (synthetic != null) {
+                        return synthetic.value();
+                    }
+                    // No synthetic if used from createConstraintCheck, which does one time validation
+                    // before creation a partition, so no caching is needed.
                     Symbol defaultExpression = ref.defaultExpression();
                     if (defaultExpression != null) {
-                        val = defaultExpression.accept(symbolEval, Row.EMPTY).value();
+                        return defaultExpression.accept(symbolEval, Row.EMPTY).value();
                     } else if (fromGenerated != null) {
                         fromGenerated.setNextRow(item);
                         return fromGenerated.value();
                     }
-                }
-                return val;
+                    // Nothing to generate, absent value.
+                    return null;
+                };
+                return getOrGenerate(item.insertValues()[rootIndex], column.path(), 0, generator);
             };
-            return NestableCollectExpression.forFunction(getValue);
+            // NestableCollectExpression.forFunction computes eagerly when setting next row.
+            // We compute lazily, so that setNextRow doesn't compute anything,
+            // and can be safely reset synthetics.
+            return new CollectExpression<>() {
+
+                private IndexItem item;
+
+                @Override
+                public void setNextRow(IndexItem item) {
+                    this.item = item;
+                }
+
+                @Override
+                public Object value() {
+                    return getValue.apply(item);
+                }
+            };
+        }
+
+        /**
+         * Similar to {@link Maps#getByPath(Object, List)} but uses {@code generator} for absent values.
+         */
+        @Nullable
+        private static Object getOrGenerate(@Nullable Object value,
+                                            List<String> path,
+                                            int idx,
+                                            Supplier<Object> generator) {
+            if (idx == path.size()) {
+                // Leaf can't have an absent value.
+                // It's either explicit value (null or not-null)
+                // and for absent values we don't recurse from the upper level.
+                return value;
+            }
+            if (value instanceof Map<?, ?> map) {
+                String key = path.get(idx);
+                Object child = map.get(key);
+                if (child == null && !map.containsKey(key)) {
+                    return generator.get();
+                }
+                return getOrGenerate(child, path, idx + 1, generator);
+            }
+            if (value instanceof List<?> list) {
+                ArrayList<Object> result = new ArrayList<>(list.size());
+                for (Object element : list) {
+                    result.add(getOrGenerate(element, path, idx, generator));
+                }
+                return result;
+            }
+            return null;
         }
 
         private CollectExpression<IndexItem, Object> fromGenerated(GeneratedReference generated) {
@@ -514,7 +583,7 @@ public class Indexer {
         this.getRef = table::getReference;
         InputFactory inputFactory = new InputFactory(nodeCtx);
         SymbolEvaluator symbolEval = new SymbolEvaluator(txnCtx, nodeCtx, SubQueryResults.EMPTY);
-        var referenceResolver = new RefResolver(inputFactory, symbolEval, txnCtx, partitionValues, columns, table);
+        var referenceResolver = new RefResolver(inputFactory, symbolEval, txnCtx, partitionValues, columns, table, synthetics::get);
         Context<CollectExpression<IndexItem, Object>> ctxForRefs = inputFactory.ctxForRefs(
             txnCtx,
             referenceResolver
@@ -581,6 +650,7 @@ public class Indexer {
                 ref,
                 getRef
             );
+            // DEFAULT doesn't need expressions as it doesn't depend on other columns.
             Synthetic synthetic = new Synthetic(ref, input, valueIndexer);
             this.synthetics.put(column, synthetic);
 
@@ -725,6 +795,7 @@ public class Indexer {
                 parentRef,
                 getRef
             );
+            // Parent synthetic doesn't need expressions as it doesn't depend on other columns (it's an empty map).
             Synthetic synthetic = new Synthetic(parentRef, input, valueIndexer);
             this.synthetics.put(parent, synthetic);
         }

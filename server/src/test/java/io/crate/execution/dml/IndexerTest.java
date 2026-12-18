@@ -68,6 +68,7 @@ import com.carrotsearch.hppc.IntArrayList;
 
 import io.crate.common.collections.Lists;
 import io.crate.common.collections.MapBuilder;
+import io.crate.common.collections.Maps;
 import io.crate.exceptions.ConversionException;
 import io.crate.execution.ddl.tables.AddColumnRequest;
 import io.crate.execution.ddl.tables.AlterTableTask;
@@ -2000,6 +2001,102 @@ public class IndexerTest extends CrateDummyClusterServiceUnitTest {
             .as("source, seqNo, id...")
             .hasSize(10);
         assertTranslogParses(doc, table);
+    }
+
+    @Test
+    public void test_generated_from_default_sub_column_root_in_targets() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("""
+                CREATE TABLE tbl (
+                    o OBJECT AS (
+                        c INT DEFAULT 3,
+                        p OBJECT AS (c INT DEFAULT 3),
+                        r DOUBLE DEFAULT random()
+                    ),
+                    g INT GENERATED ALWAYS AS o['c'],
+                    h INT GENERATED ALWAYS AS o['p']['c'],
+                    i DOUBLE GENERATED ALWAYS AS o['r']
+                )
+                """);
+        DocTableInfo table = executor.resolveTableInfo("tbl");
+        Reference o = table.getReference(ColumnIdent.of("o"));
+        Indexer indexer = new Indexer(
+            List.of(),
+            table,
+            Version.CURRENT,
+            new CoordinatorTxnCtx(executor.getSessionSettings()),
+            executor.nodeCtx,
+            List.of(o),
+            null, null
+        );
+
+        // Insert ... o = {}
+        Map<String, Object> object = new HashMap<>();
+        IndexItem item = item(object);
+        // Both collectSchemaUpdates and index call setNextRow,
+        // verifying that we compute synthetics once and reset properly
+        indexer.collectSchemaUpdates(item);
+        var parsedDoc = indexer.index(item);
+        Map<String, Object> source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isEqualTo(3);
+        // Non-deterministic default must be evaluated only once per row
+        assertThat(source.get("i")).isNotNull();
+        assertThat(source.get("i")).isEqualTo(Maps.getByPath(source, List.of("o", "r")));
+
+        // Insert ... o = {"c": null}
+        object = new HashMap<>();
+        object.put("c", null);
+        item = item(object);
+        // Both collectSchemaUpdates and index call setNextRow,
+        // verifying that we compute synthetics once and reset properly
+        indexer.collectSchemaUpdates(item);
+        parsedDoc = indexer.index(item);
+        source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isNull();
+        // Non-deterministic default must be evaluated only once per row
+        assertThat(source.get("i")).isNotNull();
+        assertThat(source.get("i")).isEqualTo(Maps.getByPath(source, List.of("o", "r")));
+
+        // Insert ... o = null
+        item = item(new Object[] { null });
+        // Both collectSchemaUpdates and index call setNextRow,
+        // verifying that we compute synthetics once and reset properly
+        indexer.collectSchemaUpdates(item);
+        parsedDoc = indexer.index(item);
+        source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isNull();
+        assertThat(source.get("i")).isNull();
+        assertThat(source.get("h")).isNull();
+
+        // Insert ... o = {"p": null}
+        object = new HashMap<>();
+        object.put("p", null);
+        item = item(object);
+        // Both collectSchemaUpdates and index call setNextRow,
+        // verifying that we compute synthetics once and reset properly
+        indexer.collectSchemaUpdates(item);
+        parsedDoc = indexer.index(item);
+        source = sourceMap(parsedDoc, table);
+        assertThat(source.get("g")).isEqualTo(3);
+        assertThat(source.get("h")).isNull();
+        // Non-deterministic default must be evaluated only once per row
+        assertThat(source.get("i")).isNotNull();
+        assertThat(source.get("i")).isEqualTo(Maps.getByPath(source, List.of("o", "r")));
+    }
+
+    @Test
+    public void test_default_not_null_sub_column_in_object_array_with_mixed_elements() throws Exception {
+        SQLExecutor executor = SQLExecutor.of(clusterService)
+            .addTable("create table t (o object as (arr array(object as (x int default 1 not null))))");
+        DocTableInfo table = executor.resolveTableInfo("t");
+        Indexer indexer = getIndexer(executor, "t", "o");
+
+        // NOT NULL check must see the default for the element without x
+        var parsedDoc = indexer.index(item(
+            Map.of("arr", List.of(new HashMap<>(Map.of("x", 2)), new HashMap<>()))
+        ));
+        assertThat(sourceMap(parsedDoc, table)).isEqualTo(
+            Map.of("o", Map.of("arr", List.of(Map.of("x", 2), Map.of("x", 1)))));
     }
 
     public static void assertTranslogParses(ParsedDocument doc, DocTableInfo info) {
