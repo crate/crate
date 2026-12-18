@@ -35,6 +35,7 @@ import io.crate.data.Input;
 import io.crate.expression.scalar.Ignore3vlFunction;
 import io.crate.expression.scalar.cast.ExplicitCastFunction;
 import io.crate.expression.scalar.cast.ImplicitCastFunction;
+import io.crate.expression.symbol.DynamicReference;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.Literal;
 import io.crate.expression.symbol.Symbol;
@@ -133,6 +134,12 @@ public class NotPredicate extends Scalar<Boolean, Boolean> {
                 context.collectNullableReferences(symbol);
             }
             return null;
+        }
+
+        @Override
+        public Void visitDynamicReference(DynamicReference symbol, NullabilityContext context) {
+            // e.g. children of ignored objects; these can be null/missing too
+            return visitReference(symbol, context);
         }
 
         @Override
