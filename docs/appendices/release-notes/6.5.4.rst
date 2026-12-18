@@ -155,3 +155,8 @@ Fixes
 - Fixed an issue causing rows to not be inserted if an element of an
   ``ARRAY(OBJECT)`` has no value for a sub-column with a ``DEFAULT`` clause
   and ``NOT NULL`` constraint. The default value is now used for such elements.
+
+- Fixed an issue that caused negated filters on undeclared sub-columns of
+  ``OBJECT(IGNORED)`` columns, e.g. ``WHERE o['a'] != 1`` or
+  ``WHERE NOT (o['a'] = 1)``, to also match rows where the sub-column was
+  ``NULL`` or missing.
