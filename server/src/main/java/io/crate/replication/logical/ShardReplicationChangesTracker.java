@@ -40,6 +40,7 @@ import org.elasticsearch.action.support.replication.ReplicationResponse;
 import org.elasticsearch.action.support.replication.ReplicationResponse.ShardInfo;
 import org.elasticsearch.client.Client;
 import org.elasticsearch.cluster.block.ClusterBlockException;
+import org.elasticsearch.common.util.concurrent.EsRejectedExecutionException;
 import org.elasticsearch.index.Index;
 import org.elasticsearch.index.seqno.RetentionLeaseInvalidRetainingSeqNoException;
 import org.elasticsearch.index.shard.IndexShard;
@@ -337,59 +338,65 @@ public class ShardReplicationChangesTracker implements Closeable {
     }
 
     private void renewLeasesThenReschedule(long toSeqNoReceived) {
-        // Renew retention lease with global checkpoint so that any shard that picks up shard replication task
-        // has data until then.
-        // Method is called inside a transport thread (response listener), so dispatch away
-        threadPool.executor(ThreadPool.Names.LOGICAL_REPLICATION).execute(() ->
-            shardReplicationService.getRemoteClusterClient(remoteShardId.getIndex(), subscriptionName).thenAccept(remoteClient ->
-                RetentionLeaseHelper.renewRetentionLease(
-                    remoteShardId,
-                    toSeqNoReceived,
-                    clusterName,
-                    remoteClient,
-                    ActionListener.wrap(
-                        r -> {
-                            if (!closed) {
-                                cancellable = threadPool.scheduleUnlessShuttingDown(
-                                    replicationSettings.pollDelay(),
-                                    ThreadPool.Names.LOGICAL_REPLICATION,
-                                    newRunnable()
-                                );
+        try {
+            // Renew retention lease with global checkpoint so that any shard that picks up shard replication task
+            // has data until then.
+            // Method is called inside a transport thread (response listener), so dispatch away
+            threadPool.executor(ThreadPool.Names.LOGICAL_REPLICATION).execute(() ->
+                shardReplicationService.getRemoteClusterClient(remoteShardId.getIndex(), subscriptionName).thenAccept(remoteClient ->
+                    RetentionLeaseHelper.renewRetentionLease(
+                        remoteShardId,
+                        toSeqNoReceived,
+                        clusterName,
+                        remoteClient,
+                        ActionListener.wrap(
+                            r -> {
+                                if (!closed) {
+                                    cancellable = threadPool.scheduleUnlessShuttingDown(
+                                        replicationSettings.pollDelay(),
+                                        ThreadPool.Names.LOGICAL_REPLICATION,
+                                        newRunnable()
+                                    );
+                                }
+                            },
+                            e -> {
+                                var t = SQLExceptions.unwrap(e);
+                                boolean isClosed = closed; // one volatile read
+                                if (!isClosed && SQLExceptions.maybeTemporary(t)) {
+                                    LOGGER.info(
+                                        "[{}] Temporary error during renewal of retention leases for subscription '{}'. Retrying: {}:{}",
+                                        remoteShardId,
+                                        subscriptionName,
+                                        t.getClass().getSimpleName(),
+                                        t.getMessage()
+                                    );
+                                    cancellable = threadPool.scheduleUnlessShuttingDown(
+                                        replicationSettings.pollDelay(),
+                                        ThreadPool.Names.LOGICAL_REPLICATION,
+                                        () -> renewLeasesThenReschedule(toSeqNoReceived)
+                                    );
+                                } else if (isClosed) {
+                                    LOGGER.debug("Exception renewing retention lease. Stopping tracking (closed=true)", e);
+                                } else if (t instanceof RetentionLeaseInvalidRetainingSeqNoException) {
+                                    // The lease was already renewed with a higher seqNo.
+                                    // No need to renew, continue replication.
+                                    cancellable = threadPool.scheduleUnlessShuttingDown(
+                                        replicationSettings.pollDelay(),
+                                        ThreadPool.Names.LOGICAL_REPLICATION,
+                                        newRunnable()
+                                    );
+                                } else {
+                                    LOGGER.warn("Exception renewing retention lease. Stopping tracking (closed=false)", e);
+                                }
                             }
-                        },
-                        e -> {
-                            var t = SQLExceptions.unwrap(e);
-                            boolean isClosed = closed; // one volatile read
-                            if (!isClosed && SQLExceptions.maybeTemporary(t)) {
-                                LOGGER.info(
-                                    "[{}] Temporary error during renewal of retention leases for subscription '{}'. Retrying: {}:{}",
-                                    remoteShardId,
-                                    subscriptionName,
-                                    t.getClass().getSimpleName(),
-                                    t.getMessage()
-                                );
-                                cancellable = threadPool.scheduleUnlessShuttingDown(
-                                    replicationSettings.pollDelay(),
-                                    ThreadPool.Names.LOGICAL_REPLICATION,
-                                    () -> renewLeasesThenReschedule(toSeqNoReceived)
-                                );
-                            } else if (isClosed) {
-                                LOGGER.debug("Exception renewing retention lease. Stopping tracking (closed=true)", e);
-                            } else if (t instanceof RetentionLeaseInvalidRetainingSeqNoException) {
-                                // The lease was already renewed with a higher seqNo.
-                                // No need to renew, continue replication.
-                                cancellable = threadPool.scheduleUnlessShuttingDown(
-                                    replicationSettings.pollDelay(),
-                                    ThreadPool.Names.LOGICAL_REPLICATION,
-                                    newRunnable()
-                                );
-                            } else {
-                                LOGGER.warn("Exception renewing retention lease. Stopping tracking (closed=false)", e);
-                            }
-                        }
+                        )
                     )
-                )
-            ));
+                ));
+        } catch (EsRejectedExecutionException e) {
+            if (!e.isExecutorShutdown()) {
+                throw e;
+            }
+        }
     }
 
     @Override
