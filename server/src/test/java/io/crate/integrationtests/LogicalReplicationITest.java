@@ -242,13 +242,39 @@ public class LogicalReplicationITest extends LogicalReplicationITestCase {
         assertThat(publication("pub1").targets()).containsExactly(partition1);
 
         executeOnPublisher("ALTER PUBLICATION pub1 ADD TABLE doc.parted PARTITION (p = 2)");
+        executeOnPublisher("ALTER PUBLICATION pub1 ADD TABLE doc.parted PARTITION (p = 2)");
         assertThat(publication("pub1").targets()).containsExactlyInAnyOrder(partition1, partition2);
 
+        executeOnPublisher("ALTER PUBLICATION pub1 DROP TABLE doc.parted PARTITION (p = 1)");
         executeOnPublisher("ALTER PUBLICATION pub1 DROP TABLE doc.parted PARTITION (p = 1)");
         assertThat(publication("pub1").targets()).containsExactly(partition2);
 
         executeOnPublisher("ALTER PUBLICATION pub1 SET TABLE doc.parted PARTITION (p = 3)");
+        executeOnPublisher("ALTER PUBLICATION pub1 SET TABLE doc.parted PARTITION (p = 3)");
         assertThat(publication("pub1").targets()).containsExactly(partition3);
+
+        executeOnPublisher("ALTER TABLE doc.parted DROP PARTITION (p = 3)");
+        executeOnPublisher("ALTER PUBLICATION pub1 DROP TABLE doc.parted PARTITION (p = 3)");
+        assertThat(publication("pub1").targets()).isEmpty();
+    }
+
+    @Test
+    public void test_alter_publication_matches_whole_table_and_partition_targets_separately() {
+        executeOnPublisher("CREATE TABLE doc.parted (id INT, p INT) PARTITIONED BY (p)");
+        executeOnPublisher("INSERT INTO doc.parted (id, p) VALUES (1, 1)");
+        executeOnPublisher("CREATE PUBLICATION pub1 FOR TABLE doc.parted");
+        var relation = new RelationName("doc", "parted");
+        var table = new TableOrPartition(relation, null);
+        var partition = new TableOrPartition(relation, new PartitionName(relation, List.of("1")).ident());
+
+        executeOnPublisher("ALTER PUBLICATION pub1 DROP TABLE doc.parted PARTITION (p = 1)");
+        assertThat(publication("pub1").targets()).containsExactly(table);
+        executeOnPublisher("ALTER PUBLICATION pub1 ADD TABLE doc.parted PARTITION (p = 1)");
+        assertThat(publication("pub1").targets()).containsExactlyInAnyOrder(table, partition);
+        executeOnPublisher("ALTER PUBLICATION pub1 DROP TABLE doc.parted");
+        assertThat(publication("pub1").targets()).containsExactly(partition);
+        executeOnPublisher("ALTER PUBLICATION pub1 SET TABLE doc.parted");
+        assertThat(publication("pub1").targets()).containsExactly(table);
     }
 
     private Publication publication(String name) {

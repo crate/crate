@@ -48,7 +48,9 @@ import org.elasticsearch.threadpool.ThreadPool;
 import org.elasticsearch.transport.TransportService;
 import io.crate.common.annotations.VisibleForTesting;
 
+import io.crate.exceptions.PartitionUnknownException;
 import io.crate.exceptions.RelationUnknown;
+import io.crate.metadata.PartitionName;
 import io.crate.metadata.RelationName;
 import io.crate.replication.logical.exceptions.PublicationUnknownException;
 import io.crate.replication.logical.metadata.Publication;
@@ -113,10 +115,12 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
                     var publication = oldMetadata.publications().get(request.name);
                     if (publication != null) {
                         var newPublication = updatePublication(request, currentMetadata, publication);
+                        if (newPublication == publication) {
+                            return currentState;
+                        }
 
                         PublicationsMetadata newMetadata = PublicationsMetadata.newInstance(oldMetadata);
                         newMetadata.publications().put(request.name, newPublication);
-                        assert !newMetadata.equals(oldMetadata) : "must not be equal to guarantee the cluster change action";
                         mdBuilder.putCustom(PublicationsMetadata.TYPE, newMetadata);
 
                         return ClusterState.builder(currentState).metadata(mdBuilder).build();
@@ -145,11 +149,17 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
 
     @VisibleForTesting
     static Publication updatePublication(Request request, Metadata currentMetadata, Publication oldPublication) {
-        // Ensure tables exists
+        // Recheck against the latest metadata: a partition may have disappeared after planning.
         for (var target : request.targets) {
             var relation = target.table();
             if (currentMetadata.getRelation(relation) == null) {
                 throw new RelationUnknown(relation);
+            }
+            if (request.operation != AlterPublication.Operation.DROP && target.partitionIdent() != null) {
+                var partition = new PartitionName(relation, PartitionName.decodeIdent(target.partitionIdent()));
+                if (currentMetadata.getIndices(relation, partition.values(), false, im -> im).isEmpty()) {
+                    throw new PartitionUnknownException(partition);
+                }
             }
         }
 
@@ -167,6 +177,9 @@ public class TransportAlterPublication extends TransportMasterNodeAction<Transpo
                 throw new UnsupportedOperationException(
                     "Alter publication operation '" + request.operation + "' is not supported"
                 );
+        }
+        if (targets.equals(new HashSet<>(oldPublication.targets()))) {
+            return oldPublication;
         }
         return new Publication(oldPublication.owner(), oldPublication.isForAllTables(), new ArrayList<>(targets));
     }
