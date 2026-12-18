@@ -160,3 +160,12 @@ Fixes
   ``OBJECT(IGNORED)`` columns, e.g. ``WHERE o['a'] != 1`` or
   ``WHERE NOT (o['a'] = 1)``, to also match rows where the sub-column was
   ``NULL`` or missing.
+
+- Fixed an issue that caused a ``NullPointerException`` when joining three or
+  more relations using a comma-separated ``FROM`` list (implicit inner join),
+  if the join condition in the ``WHERE`` clause referenced a child of an
+  ``OBJECT`` column of a subquery, e.g.::
+
+      SELECT a.id, t2.id, t3.id
+      FROM (SELECT * FROM t1) a, t2, t3
+      WHERE a.o['k'] = t2.k AND t2.id = t3.id;
