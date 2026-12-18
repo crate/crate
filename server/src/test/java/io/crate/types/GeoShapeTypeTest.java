@@ -192,14 +192,14 @@ public class GeoShapeTypeTest extends DataTypeTestCase<Map<String, Object>> {
 
     @Test
     public void test_bytes_estimate() throws Exception {
-        assertThat(type.valueBytes(geoJson.get(0))).isEqualTo(848);
-        assertThat(type.valueBytes(geoJson.get(1))).isEqualTo(1416);
-        assertThat(type.valueBytes(geoJson.get(2))).isEqualTo(3040);
-        assertThat(type.valueBytes(geoJson.get(3))).isEqualTo(5744);
-        assertThat(type.valueBytes(geoJson.get(4))).isEqualTo(1416);
-        assertThat(type.valueBytes(geoJson.get(5))).isEqualTo(2544);
-        assertThat(type.valueBytes(geoJson.get(6))).isEqualTo(8504);
-        assertThat(type.valueBytes(geoJson.get(7))).isEqualTo(2624);
+        assertThat(type.valueBytes(geoJson.get(0))).isEqualTo(384);
+        assertThat(type.valueBytes(geoJson.get(1))).isEqualTo(488);
+        assertThat(type.valueBytes(geoJson.get(2))).isEqualTo(720);
+        assertThat(type.valueBytes(geoJson.get(3))).isEqualTo(1104);
+        assertThat(type.valueBytes(geoJson.get(4))).isEqualTo(488);
+        assertThat(type.valueBytes(geoJson.get(5))).isEqualTo(688);
+        assertThat(type.valueBytes(geoJson.get(6))).isEqualTo(1544);
+        assertThat(type.valueBytes(geoJson.get(7))).isEqualTo(1232);
 
         UnaryOperator<Map<String, Object>> normalize = geoJson -> {
             return type.implicitCast(GeoJSONUtils.map2Shape(geoJson));
