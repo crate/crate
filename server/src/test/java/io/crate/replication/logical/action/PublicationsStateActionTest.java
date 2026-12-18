@@ -440,6 +440,18 @@ public class PublicationsStateActionTest extends CrateDummyClusterServiceUnitTes
 
         List<IndexMetadata> indices = metadata.getIndices(relationName, List.of(), true, im -> im);
         assertThat(indices.stream().map(im -> im.getIndex().name()).toList()).containsExactly(partitionName.asIndexName());
+
+        var secondPublication = new Publication("some_user", false, List.of(target("p1", List.of("2"))));
+        secondPublication.resolveCurrentRelations(clusterService.state(), roles, user, user, "second", metadataBuilder);
+        indices = metadataBuilder.build().getIndices(relationName, List.of(), true, im -> im);
+        assertThat(indices.stream().map(im -> im.getIndex().name()).toList()).containsExactlyInAnyOrder(
+            partitionName.asIndexName(), new PartitionName(relationName, List.of("2")).asIndexName());
+
+        // Resolving the first target again must preserve the other partition without duplicating indices.
+        publication.resolveCurrentRelations(clusterService.state(), roles, user, user, "dummy", metadataBuilder);
+        indices = metadataBuilder.build().getIndices(relationName, List.of(), true, im -> im);
+        assertThat(indices.stream().map(im -> im.getIndex().name()).toList()).containsExactlyInAnyOrder(
+            partitionName.asIndexName(), new PartitionName(relationName, List.of("2")).asIndexName());
     }
 
     @Test

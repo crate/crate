@@ -33,7 +33,9 @@ import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.common.io.stream.BytesStreamOutput;
 import org.junit.Test;
 
+import io.crate.exceptions.PartitionUnknownException;
 import io.crate.exceptions.RelationUnknown;
+import io.crate.metadata.PartitionName;
 import io.crate.metadata.RelationName;
 import io.crate.replication.logical.metadata.Publication;
 import io.crate.sql.tree.AlterPublication;
@@ -117,6 +119,24 @@ public class TransportAlterPublicationTest extends CrateDummyClusterServiceUnitT
         var newPublication = TransportAlterPublication.updatePublication(request, metadata, oldPublication);
         assertThat(newPublication).isNotEqualTo(oldPublication);
         assertThat(newPublication.tables()).containsExactly(RelationName.fromIndexName("t1"));
+    }
+
+    @Test
+    public void test_missing_partition_is_rejected_for_add_and_set_but_can_be_removed() throws Exception {
+        SQLExecutor.of(clusterService)
+            .addTable("CREATE TABLE t1 (id int, p int) PARTITIONED BY (p)", List.of("1"));
+        var relation = new RelationName("doc", "t1");
+        var missing = new TableOrPartition(relation, new PartitionName(relation, List.of("2")).ident());
+        var publication = new Publication("owner", false, List.of(missing));
+        var metadata = clusterService.state().metadata();
+
+        for (var operation : List.of(AlterPublication.Operation.ADD, AlterPublication.Operation.SET)) {
+            var request = new TransportAlterPublication.Request("pub1", operation, List.of(missing));
+            assertThatThrownBy(() -> TransportAlterPublication.updatePublication(request, metadata, publication))
+                .isExactlyInstanceOf(PartitionUnknownException.class);
+        }
+        var request = new TransportAlterPublication.Request("pub1", AlterPublication.Operation.DROP, List.of(missing));
+        assertThat(TransportAlterPublication.updatePublication(request, metadata, publication).targets()).isEmpty();
     }
 
     @Test

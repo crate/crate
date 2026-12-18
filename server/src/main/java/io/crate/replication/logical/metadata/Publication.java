@@ -25,6 +25,7 @@ import static io.crate.replication.logical.LogicalReplicationSettings.REPLICATIO
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -210,7 +211,15 @@ public class Publication implements Writeable {
             return;
         }
 
-        metadataBuilder.setRelation(table.withIndexUUIDs(indices.stream().map(IndexMetadata::getIndexUUID).toList()));
+        var indexUUIDs = new LinkedHashSet<String>();
+        RelationMetadata.Table existing = metadataBuilder.getRelation(table.name());
+        if (existing != null) {
+            indexUUIDs.addAll(existing.indexUUIDs());
+        }
+        for (var index : indices) {
+            indexUUIDs.add(index.getIndexUUID());
+        }
+        metadataBuilder.setRelation(table.withIndexUUIDs(new ArrayList<>(indexUUIDs)));
         for (IndexMetadata indexMetadata : indices) {
             addIndex(metadataBuilder, indexMetadata, indexFilter);
         }
