@@ -55,6 +55,8 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
             .addTable("create table clustered_by_nested_obj (o object as (oo object as (a int, b int))) clustered by (o['oo'])")
             .addTable("create table clustered_by_obj_child (o object as (a int, b int)) clustered by (o['a'])")
             .addTable("create table clustered_by_obj_array (o array(object as (a int, b int))) clustered by (o)")
+            .addTable("create table clustered_by_geo_shape (s geo_shape) clustered by (s)")
+            .addTable("create table clustered_by_geo_shape_array (s array(geo_shape)) clustered by (s)")
             .addTable(
                 "create table parted (" +
                 "   id int," +
@@ -222,6 +224,20 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
         WhereClauseOptimizer.DetailedQuery query = optimize(
             "select * from clustered_by_obj_child where o['a'] = 1");
         assertThat(query.clusteredBy()).satisfiesExactly(isLiteral(1));
+    }
+
+    @Test
+    public void test_filter_on_geo_shape_clustered_by_column_does_not_extract_routing() {
+        WhereClauseOptimizer.DetailedQuery query = optimize(
+            "select * from clustered_by_geo_shape where s = 'POLYGON ((1 0, 1 1, 0 1, 0 0, 1 0))'");
+        assertThat(query.clusteredBy()).isEmpty();
+    }
+
+    @Test
+    public void test_filter_on_geo_shape_array_clustered_by_column_does_not_extract_routing() {
+        WhereClauseOptimizer.DetailedQuery query = optimize(
+            "select * from clustered_by_geo_shape_array where s = ['POLYGON ((1 0, 1 1, 0 1, 0 0, 1 0))']");
+        assertThat(query.clusteredBy()).isEmpty();
     }
 
     @Test
