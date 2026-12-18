@@ -656,4 +656,26 @@ public class EliminateCrossJoinTest extends CrateDummyClusterServiceUnitTest {
             "  └ Collect[doc.d | [w] | true]"
         );
     }
+
+    // https://github.com/crate/crate/issues/20903
+    @Test
+    public void test_eliminate_cross_join_with_object_child_of_derived_table() throws Exception {
+        e.addTable("create table t1 (id int, o object as (n object as (k int)))")
+            .addTable("create table t2 (id int, k int)")
+            .addTable("create table t3 (id int)");
+
+        LogicalPlan plan = e.logicalPlan(
+            "SELECT a.id, t2.id, t3.id " +
+            "FROM (SELECT * FROM t1) a, t2, t3 " +
+            "WHERE a.o['n']['k'] = t2.k AND t2.id = t3.id");
+        assertThat(plan).hasOperators(
+            "Eval[id, id, id]",
+            "  └ HashJoin[INNER | (id = id)]",
+            "    ├ HashJoin[INNER | (k = o['n']['k'])]",
+            "    │  ├ Rename[id, o] AS a",
+            "    │  │  └ Collect[doc.t1 | [id, o] | true]",
+            "    │  └ Collect[doc.t2 | [id, k] | true]",
+            "    └ Collect[doc.t3 | [id] | true]"
+        );
+    }
 }
