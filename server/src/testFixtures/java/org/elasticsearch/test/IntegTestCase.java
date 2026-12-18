@@ -94,6 +94,7 @@ import org.elasticsearch.cluster.service.ClusterService;
 import org.elasticsearch.common.Priority;
 import org.elasticsearch.common.Randomness;
 import org.elasticsearch.common.collect.ImmutableOpenIntMap;
+import org.elasticsearch.common.lucene.uid.Versions;
 import org.elasticsearch.common.regex.Regex;
 import org.elasticsearch.common.settings.Setting;
 import org.elasticsearch.common.settings.Setting.Property;
@@ -113,6 +114,8 @@ import org.elasticsearch.index.IndexSettings;
 import org.elasticsearch.index.MergePolicyConfig;
 import org.elasticsearch.index.MergeSchedulerConfig;
 import org.elasticsearch.index.MockEngineFactoryPlugin;
+import org.elasticsearch.index.VersionType;
+import org.elasticsearch.index.seqno.SequenceNumbers;
 import org.elasticsearch.index.shard.IndexShard;
 import org.elasticsearch.index.translog.Translog;
 import org.elasticsearch.indices.IndicesQueryCache;
@@ -155,6 +158,7 @@ import io.crate.execution.dml.BulkResponse;
 import io.crate.execution.dml.TransportShardAction;
 import io.crate.execution.dml.delete.TransportShardDeleteAction;
 import io.crate.execution.dml.upsert.TransportShardUpsertAction;
+import io.crate.execution.engine.collect.PKLookupOperation;
 import io.crate.execution.engine.collect.stats.JobsLogService;
 import io.crate.execution.engine.collect.stats.JobsLogs;
 import io.crate.execution.jobs.NodeLimits;
@@ -1749,6 +1753,58 @@ public abstract class IntegTestCase extends ESTestCase {
 
     public DocTableInfo getTable(String schema, String table) throws IOException {
         return getTable(new RelationName(schema, table));
+    }
+
+    /// Reads the document with the given `_id` of a non-partitioned table directly from every copy
+    /// (primary and replicas) of the table's shards, asserts that all copies hold the same document
+    /// and returns its source, or `null` if no copy contains the row.
+    /// All configured replicas must be started, so use [#ensureGreen()] before.
+    @Nullable
+    public Map<String, Object> getSameDocOnAllShards(String table, String id) throws IOException {
+        DocTableInfo tableInfo = getTable(table);
+        Index index = resolveIndex(table);
+        ClusterState state = clusterService().state();
+        int numberOfCopies = 1 + state.metadata().getIndexSafe(index).getNumberOfReplicas();
+        Map<String, Object> result = null;
+        boolean found = false;
+        for (IndexShardRoutingTable shardRoutingTable : state.routingTable().index(index)) {
+            List<ShardRouting> copies = shardRoutingTable.activeShards();
+            assertThat(copies)
+                .as("All replicas of %s(%s) must be started",
+                    tableInfo.ident().sqlFqn(),
+                    shardRoutingTable.shardId())
+                .hasSize(numberOfCopies);
+            List<Map<String, Object>> sources = new ArrayList<>(copies.size());
+            for (ShardRouting copy : copies) {
+                String nodeName = state.nodes().get(copy.currentNodeId()).getName();
+                IndexShard indexShard = cluster().getInstance(IndicesService.class, nodeName)
+                    .indexServiceSafe(index)
+                    .getShard(copy.id());
+                sources.add(PKLookupOperation.withDoc(
+                    indexShard,
+                    id,
+                    Versions.MATCH_ANY,
+                    VersionType.INTERNAL,
+                    SequenceNumbers.UNASSIGNED_SEQ_NO,
+                    SequenceNumbers.UNASSIGNED_PRIMARY_TERM,
+                    tableInfo,
+                    List.of(),
+                    null,
+                    doc -> doc == null ? null : doc.getSource()
+                ));
+            }
+            for (int i = 1; i < sources.size(); i++) {
+                assertThat(sources.get(i))
+                    .as("Document '%s' on %s must be the same on %s and %s", id, shardRoutingTable.shardId(), copies.get(0), copies.get(i))
+                    .isEqualTo(sources.get(0));
+            }
+            if (sources.get(0) != null) {
+                assertThat(found).as("Document '%s' must exist only in one shard", id).isFalse();
+                found = true;
+                result = sources.get(0);
+            }
+        }
+        return result;
     }
 
     public void assertFunctionIsCreatedOnAll(String schema, String name, List<DataType<?>> argTypes) throws Exception {
