@@ -603,6 +603,13 @@ public class CommonQueryBuilderTest extends LuceneQueryBuilderTest {
     }
 
     @Test
+    public void test_neq_on_object_ignored_child_filters_nulls() throws Exception {
+        Query query = convert("obj_ignored['x'] != 1");
+        assertThat(query).hasToString(
+            "+(+*:* -(1 = _doc['obj_ignored']['x'])) #(NOT (1 = _doc['obj_ignored']['x']))");
+    }
+
+    @Test
     public void test_equal_on_varchar_column_uses_term_query() throws Exception {
         Query query = convert("vchar_name = 'Trillian'");
         assertThat(query)
