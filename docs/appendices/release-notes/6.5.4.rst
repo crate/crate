@@ -237,3 +237,8 @@ Fixes
 
     SELECT DISTINCT o['a'] FROM (SELECT o FROM tbl) t LIMIT 10;
 
+
+- Fixed a race condition that could cause Logical Replication to stop
+  replicating a shard when a dynamically added sub-column of an ``OBJECT``
+  column first indexed a ``NULL`` value and later a non-NULL value on the
+  publisher.
