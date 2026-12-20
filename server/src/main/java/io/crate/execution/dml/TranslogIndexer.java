@@ -45,6 +45,7 @@ import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.RowGranularity;
 import io.crate.sql.tree.ColumnPolicy;
 import io.crate.types.DataType;
+import io.crate.types.UndefinedTypeIndexException;
 
 /**
  * Parses transaction log entries based on column information from a {@link DocTableInfo} or {@link BlobTableInfo}
@@ -153,7 +154,15 @@ public class TranslogIndexer {
 
             Object castValue = valueForInsert(indexer.dataType, entry.getValue());
             if (castValue != null) {
-                indexer.valueIndexer.indexValue(castValue, docBuilder);
+                try {
+                    indexer.valueIndexer.indexValue(castValue, docBuilder);
+                } catch (UndefinedTypeIndexException e) {
+                    // NULL sub-column gets UndefinedType.
+                    // When LR replays shard operations received from the publisher,
+                    // an operation with not-null value can see undefined type
+                    // before it receives the refined type from the publisher.
+                    throw new TranslogMappingUpdateException("Schema hasn't been refined yet: " + e.getMessage());
+                }
             }
             // Make sanitized value visible for the index columns.
             // Fulltext fields must use sanitized values.

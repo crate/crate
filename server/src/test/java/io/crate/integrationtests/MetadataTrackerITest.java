@@ -505,6 +505,40 @@ public class MetadataTrackerITest extends LogicalReplicationITestCase {
         });
     }
 
+    @Test
+    public void test_null_value_then_refined_type_of_dynamic_column_is_replicated() throws Exception {
+        executeOnPublisher("CREATE TABLE test (id INT, o OBJECT(DYNAMIC)) WITH(" + defaultTableSettings() + ")");
+        createPublication("pub1", false, List.of("test"));
+        createSubscription("sub1", "pub1");
+
+        assertBusy(() -> assertThat(isTrackerActive()).isTrue());
+
+        for (int i = 1; i <= 5; i++) {
+            executeOnPublisher("INSERT INTO test (id, o) VALUES (" + i + ", {\"c" + i + "\" = null})");
+            // Wait a bit after insert, so that undefined type is applied for a sub-column
+            // We do starting from 6.2 in https://github.com/crate/crate/commit/5ec34b24285d113c079d07471458cab937255380.
+            Thread.sleep(1000);
+            // Subscriber can replay this operation with undefined type from op above,
+            // before it receives the refined type from the publisher.
+            executeOnPublisher("INSERT INTO test (id, o) VALUES (" + i + ", {\"c" + i + "\" = " + i + "})");
+        }
+
+        assertBusy(() -> {
+            assertThat(executeOnSubscriber(
+                "SELECT column_name, data_type FROM information_schema.columns" +
+                    " WHERE table_name = 'test' AND column_name LIKE 'o[%]'" +
+                    " ORDER BY column_name"
+            )).hasRows(
+                "o['c1']| bigint",
+                "o['c2']| bigint",
+                "o['c3']| bigint",
+                "o['c4']| bigint",
+                "o['c5']| bigint");
+            executeOnSubscriber("REFRESH TABLE test");
+            assertThat(executeOnSubscriber("SELECT count(*) FROM test")).hasRows("10");
+        });
+    }
+
     private boolean isTrackerActive() throws Exception {
         var replicationService = subscriberCluster.getInstance(LogicalReplicationService.class, subscriberCluster.getMasterName());
         Field m = replicationService.getClass().getDeclaredField("metadataTracker");
