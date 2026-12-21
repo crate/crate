@@ -54,6 +54,7 @@ public class PercentileAggregation<T> extends AggregationFunction<TDigestState, 
 
     static {
         DataTypes.register(TDigestStateType.ID, _ -> TDigestStateType.INSTANCE);
+        DataTypes.register(PercentileNumericAggregation.StateType.ID, PercentileNumericAggregation.StateType::new);
     }
 
     public static void register(Functions.Builder builder) {
@@ -168,6 +169,31 @@ public class PercentileAggregation<T> extends AggregationFunction<TDigestState, 
                 .build(),
             newIntervalPercentileAgg
         );
+
+        // Support for NumericType
+        builder.add(
+                Signature.builder(NAME, FunctionType.AGGREGATE)
+                    .argumentTypes(
+                        DataTypes.NUMERIC.getTypeSignature(),
+                        DataTypes.DOUBLE.getTypeSignature()
+                    )
+                    .returnType(DataTypes.NUMERIC.getTypeSignature())
+                    .features(Feature.DETERMINISTIC)
+                    .build(),
+                PercentileNumericAggregation::new
+        );
+        builder.add(
+                Signature.builder(NAME, FunctionType.AGGREGATE)
+                    .argumentTypes(
+                        DataTypes.NUMERIC.getTypeSignature(),
+                        DataTypes.DOUBLE_ARRAY.getTypeSignature()
+                    )
+                    .returnType(new ArrayType<>(DataTypes.NUMERIC).getTypeSignature())
+                    .features(Feature.DETERMINISTIC)
+                    .build(),
+                PercentileNumericAggregation::new
+        );
+
     }
 
     private final Signature signature;
