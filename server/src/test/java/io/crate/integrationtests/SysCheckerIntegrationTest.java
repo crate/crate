@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 import org.elasticsearch.test.IntegTestCase;
 import org.junit.Test;
 
-import io.crate.expression.reference.sys.check.SysCheck.Severity;
+import io.crate.testing.Asserts;
 import io.crate.testing.SQLResponse;
 import io.crate.testing.TestingHelpers;
 
@@ -44,10 +44,12 @@ public class SysCheckerIntegrationTest extends IntegTestCase {
         cluster().startNode(cluster().getDefaultSettings());
         cluster().ensureAtLeastNumDataNodes(1);
 
-        SQLResponse response = execute("select severity, passed from sys.checks order by id asc");
-        assertThat(response.rowCount()).isEqualTo(2L);
-        assertThat(response.rows()[0][0]).isEqualTo(Severity.MEDIUM.value());
-        assertThat(response.rows()[1][0]).isEqualTo(Severity.LOW.value());
+        SQLResponse response = execute("select id, severity, passed from sys.checks order by id asc");
+        Asserts.assertThat(response).hasRows(
+            "2| 2| true",  // NumberOfPartitions
+            "3| 1| true",  // TablesNeedUpgrade
+            "7| 1| true"   // LogicalReplication
+        );
     }
 
     @Test

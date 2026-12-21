@@ -1736,8 +1736,9 @@ Here's an example query::
   +----+--------------------------------------------------------------...-+
   |  2 | The total number of partitions of one or more partitioned tab... |
   |  3 | The following tables need to be recreated for compatibility w... |
+  |  7 | Publications or subscriptions exist, but logical replication ... |
   +----+--------------------------------------------------------------...-+
-  SELECT 2 rows in set (... sec)
+  SELECT 3 rows in set (... sec)
 
 Cluster checks are also indicated in the CrateDB `admin console`_. When all
 cluster checks (and all :ref:`sys-node-checks`) pass, the *Checks* icon will be
