@@ -280,6 +280,20 @@ public class WhereClauseAnalyzerTest extends CrateDummyClusterServiceUnitTest {
         assertThat(whereClause.queryOrFallback()).isLiteral(true);
     }
 
+    // tracks a bug: https://github.com/crate/crate/issues/20916
+    @Test
+    public void test_not_with_unresolved_expression_keeps_null_partition_as_possible_match() {
+        var partition1 = new PartitionName(new RelationName("doc", "parted"), List.of("1395874800000"));
+        var partition2 = new PartitionName(new RelationName("doc", "parted"), List.of("1395961200000"));
+        var nullPartition = new PartitionName(new RelationName("doc", "parted"), singletonList(null));
+
+        WhereClause whereClause = analyzeWhere(
+            "select id from parted where not (date = 1395874800000 and id = 1)");
+
+        assertThat(whereClause.partitions()).containsExactlyInAnyOrder(partition1, partition2, nullPartition);
+        assertThat(whereClause.queryOrFallback()).isFunction("op_not");
+    }
+
     @Test
     public void test_delete_from_partition_by_column_involving_non_deterministic_function() {
         var whereClause = analyzeWhere("delete from parted where date < now() or date is null");
