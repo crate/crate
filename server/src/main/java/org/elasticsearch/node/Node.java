@@ -209,10 +209,12 @@ import io.crate.protocols.postgres.PgClientFactory;
 import io.crate.protocols.postgres.PostgresNetty;
 import io.crate.protocols.ssl.SslContextProvider;
 import io.crate.protocols.ssl.SslContextProviderService;
+import io.crate.replication.logical.LogicalReplicationProvider;
 import io.crate.replication.logical.LogicalReplicationService;
 import io.crate.replication.logical.LogicalReplicationSettings;
 import io.crate.replication.logical.PublicationDDLModifier;
 import io.crate.replication.logical.ShardReplicationService;
+import io.crate.replication.logical.UnavailableLogicalReplicationProvider;
 import io.crate.role.RoleManager;
 import io.crate.role.RoleManagerService;
 import io.crate.role.Roles;
@@ -630,7 +632,12 @@ public class Node implements Closeable {
                 logicalReplicationSettings
             );
             resourcesToClose.add(logicalReplicationService);
-
+            final LogicalReplicationProvider logReplProvider = LogicalReplicationProvider.load();
+            if (logReplProvider instanceof UnavailableLogicalReplicationProvider) {
+                logger.info("The logical replication extension hasn't been found. " +
+                    "This build doesn't support creating new publications or subscriptions."
+                );
+            }
 
             LogicalReplicationSettings replicationSettings = new LogicalReplicationSettings(settings, clusterService);
 
@@ -852,6 +859,7 @@ public class Node implements Closeable {
                     b.bind(Authentication.class).toInstance(authentication);
                     b.bind(LogicalReplicationService.class).toInstance(logicalReplicationService);
                     b.bind(LogicalReplicationSettings.class).toInstance(logicalReplicationSettings);
+                    b.bind(LogicalReplicationProvider.class).toInstance(logReplProvider);
                     b.bind(RemoteClusters.class).toInstance(remoteClusters);
                     pluginComponents.stream().forEach(p -> b.bind((Class) p.getClass()).toInstance(p));
                     b.bind(FsHealthService.class).toInstance(fsHealthService);
