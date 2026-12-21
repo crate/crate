@@ -54,6 +54,7 @@ import org.junit.Test;
 import io.crate.concurrent.FutureActionListener;
 import io.crate.metadata.RelationName;
 import io.crate.metadata.doc.DocSchemaInfo;
+import io.crate.replication.logical.LogicalReplicationProviderImpl;
 import io.crate.replication.logical.LogicalReplicationService;
 import io.crate.replication.logical.metadata.ConnectionInfo;
 import io.crate.role.Roles;
@@ -101,7 +102,8 @@ public class TransportCreateSubscriptionTest {
             clusterService,
             logicalReplicationService,
             mock(ThreadPool.class),
-            roles
+            roles,
+            new LogicalReplicationProviderImpl()
         );
 
         final DiscoveryNode dataNode = new DiscoveryNode(
