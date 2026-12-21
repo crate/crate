@@ -53,6 +53,7 @@ import io.crate.metadata.functions.BoundSignature;
 import io.crate.metadata.functions.Signature;
 import io.crate.metadata.functions.Signature.Feature;
 import io.crate.metadata.functions.TypeVariableConstraint;
+import io.crate.types.ArrayType;
 import io.crate.types.BitStringType;
 import io.crate.types.ByteType;
 import io.crate.types.DataType;
@@ -302,6 +303,11 @@ public class CountAggregation extends AggregationFunction<MutableLong, Long> {
             for (var notNullCol : table.notNullColumns()) {
                 // the first seen not-null sub-column will be used
                 if (notNullCol.isChildOf(reference.column())) {
+                    var objectType = (ObjectType) reference.valueType();
+                    var relativePath = notNullCol.getRelativePath(reference.column());
+                    if (objectType.innerType(relativePath) instanceof ArrayType<?>) {
+                        continue;
+                    }
                     var notNullColRef = table.getReference(notNullCol);
                     if (notNullColRef == null) {
                         continue;
