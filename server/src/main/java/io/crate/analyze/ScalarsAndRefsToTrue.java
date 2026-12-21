@@ -111,6 +111,16 @@ public final class ScalarsAndRefsToTrue extends SymbolVisitor<ScalarsAndRefsToTr
             return hasNullArg ? Literal.NULL : Literal.BOOLEAN_TRUE;
         }
         if (functionName.equals(NotPredicate.NAME)) {
+            // For example, if `x = 2`:
+            //   NOT (NULL AND x = 1)
+            //   = NOT (NULL AND FALSE)
+            //   = TRUE
+            //
+            // Return TRUE to indicate that the original predicate can match.
+            if (symbol.arguments().get(0).any(
+                x -> Symbol.IS_COLUMN.test(x) && x.valueType().id() != DataTypes.UNDEFINED.id())) {
+                return Literal.BOOLEAN_TRUE;
+            }
             Symbol arg = newArgs.get(0);
             assert arg instanceof Literal<?> : "argument of NOT should have been normalized to literal";
             return arg;
