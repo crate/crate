@@ -53,6 +53,7 @@ import io.crate.metadata.SimpleReference;
 import io.crate.operation.aggregation.AggregationTestCase;
 import io.crate.sql.tree.BitString;
 import io.crate.sql.tree.ColumnPolicy;
+import io.crate.types.ArrayType;
 import io.crate.types.BitStringType;
 import io.crate.types.DataType;
 import io.crate.types.DataTypes;
@@ -217,6 +218,49 @@ public class CountAggregationTest extends AggregationTestCase {
         assertHasDocValueAggregator(List.of(countedObject), sourceTable, BinaryDocValueAggregator.class);
         verify(sourceTable, times(1)).notNullColumns();
         verify(sourceTable, times(1)).getReference(notNullGrandChild.column());
+    }
+
+    @Test
+    public void test_count_on_object_with_not_null_subcolumn_below_array_does_not_use_DocValueAggregator() {
+        SimpleReference notNullArrayChild = new SimpleReference(
+            null,
+            ColumnIdent.of("top_level_object", List.of("objects", "not_null_subcol")),
+            RowGranularity.DOC,
+            DataTypes.INTEGER,
+            IndexType.PLAIN,
+            false,
+            true,
+            0,
+            111,
+            false,
+            null
+        );
+        var objectArrayType = new ArrayType<>(
+            ObjectType.of(ColumnPolicy.DYNAMIC)
+                .setInnerType(notNullArrayChild.column().leafName(), notNullArrayChild.valueType())
+                .build()
+        );
+        SimpleReference countedObject = new SimpleReference(
+            null,
+            ColumnIdent.of("top_level_object"),
+            RowGranularity.DOC,
+            ObjectType.of(ColumnPolicy.DYNAMIC)
+                .setInnerType("objects", objectArrayType)
+                .build(),
+            IndexType.PLAIN,
+            true,
+            true,
+            0,
+            112,
+            false,
+            null
+        );
+        DocTableInfo sourceTable = mock(DocTableInfo.class);
+        when(sourceTable.notNullColumns()).thenReturn(List.of(notNullArrayChild.column()));
+
+        assertHasDocValueAggregator(List.of(countedObject), sourceTable, null);
+        verify(sourceTable, times(1)).notNullColumns();
+        verify(sourceTable, times(0)).getReference(notNullArrayChild.column());
     }
 
     @Test

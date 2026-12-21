@@ -46,6 +46,10 @@ series.
 Fixes
 =====
 
+- Fixed an issue that caused ``count(object_column)`` to return an incorrect
+  result if the object contained an array of objects with a ``NOT NULL``
+  sub-column.
+
 - Fixed an issue that caused a partition column to return ``NULL`` after it was
   renamed if it had been queried before the rename.
 
