@@ -318,6 +318,10 @@ public class InsertFromValues implements LogicalPlan {
                     if (reportErrorAsRowCount(failure, tableInfo.isPartitioned(), rows.size())) {
                         continue;
                     }
+                    if (mergedFailure == failure) {
+                        // Avoid useOrSuppress throwing SELF_SUPPRESSION_MESSAGE
+                        continue;
+                    }
                     mergedFailure = Exceptions.useOrSuppress(mergedFailure, failure);
                 }
                 if (mergedFailure != null) {
