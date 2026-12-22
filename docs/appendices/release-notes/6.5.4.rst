@@ -197,3 +197,12 @@ Fixes
   or in the WHERE clause. The behavior of the function has now changed.
   Please see :ref:`null_or_empty <scalar-null-or-empty-array>` for more details
   and examples.
+
+- Improved :ref:`logical replication <administration-logical-replication>` to
+  skip tables or partitions which are added to a publication after the
+  subscription was created, but were created on a publisher with a higher
+  major/minor version than the subscriber. Previously, the whole subscription
+  failed. Now, only the affected relations are marked as failed in
+  ``pg_subscription_rel``, all other relations continue to replicate, and the
+  skipped tables or partitions are replicated once the subscriber cluster is
+  upgraded.

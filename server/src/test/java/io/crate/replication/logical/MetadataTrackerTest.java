@@ -31,6 +31,7 @@ import static org.elasticsearch.cluster.metadata.IndexMetadata.INDEX_NUMBER_OF_S
 import static org.elasticsearch.cluster.routing.TestShardRouting.newShardRouting;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -41,12 +42,15 @@ import org.elasticsearch.cluster.ClusterName;
 import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.metadata.IndexMetadata;
 import org.elasticsearch.cluster.metadata.Metadata;
+import org.elasticsearch.cluster.node.DiscoveryNode;
+import org.elasticsearch.cluster.node.DiscoveryNodes;
 import org.elasticsearch.cluster.routing.IndexRoutingTable;
 import org.elasticsearch.cluster.routing.RoutingTable;
 import org.elasticsearch.cluster.routing.ShardRoutingState;
 import org.elasticsearch.common.UUIDs;
 import org.elasticsearch.common.settings.IndexScopedSettings;
 import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.transport.TransportAddress;
 import org.elasticsearch.index.IndexSettings;
 import org.elasticsearch.test.ESTestCase;
 import org.junit.Before;
@@ -127,6 +131,20 @@ public class MetadataTrackerTest extends ESTestCase {
             assert table != null : "Table " + relationName + " not found in metadata";
 
             return addPartition(table, indexUUID, new PartitionName(relationName, List.of()), settingsWithDefaults);
+        }
+
+        public Builder addPartition(PartitionName partitionName, Settings settings) throws IOException {
+            RelationMetadata.Table table = clusterState.metadata().getRelation(partitionName.relationName());
+            assert table != null : "Table " + partitionName.relationName() + " not found in metadata";
+            return addPartition(table, UUIDs.randomBase64UUID(), partitionName, settings);
+        }
+
+        public Builder withNodeVersion(Version version) {
+            var node = new DiscoveryNode("node1", new TransportAddress(InetAddress.ofLiteral("127.0.0.1"), 4300), version);
+            clusterState = ClusterState.builder(clusterState)
+                .nodes(DiscoveryNodes.builder().add(node).localNodeId(node.getId()).masterNodeId(node.getId()))
+                .build();
+            return this;
         }
 
         private Builder addPartition(RelationMetadata.Table table, String indexUUID, PartitionName partitionName, Settings settings) throws IOException {
@@ -644,5 +662,98 @@ public class MetadataTrackerTest extends ESTestCase {
         );
         assertThat(restoreDiff.relationsForStateUpdate()).isEmpty();
         assertThat(restoreDiff.toRestore()).isEmpty();
+    }
+
+    @Test
+    public void test_new_partition_created_on_newer_version_is_not_restored_and_marked_incompatible() throws Exception {
+        var relationName = RelationName.fromIndexName("p1");
+        var newPartitionName = new PartitionName(relationName, List.of("dummy"));
+
+        var subscriberClusterState = new Builder("subscriber")
+            .withNodeVersion(Version.V_6_4_0)
+            .addPartitionedTable(relationName, List.of())
+            .addSubscription("sub1", List.of("pub1"), List.of("p1"))
+            .build();
+
+        var publisherState = new Builder("publisher")
+            .addPublication("pub1", List.of(relationName.indexNameOrAlias()))
+            .addPartitionedTable(relationName, List.of(newPartitionName))
+            .build();
+        var publisherStateResponse = buildPublisherResponse(publisherState, "pub1");
+
+        var restoreDiff = MetadataTracker.getRestoreDiff(
+            SubscriptionsMetadata.get(subscriberClusterState.metadata()).get("sub1"),
+            subscriberClusterState,
+            publisherStateResponse
+        );
+
+        assertThat(restoreDiff.isEmpty()).isTrue();
+        assertThat(restoreDiff.toRestore()).isEmpty();
+        assertThat(restoreDiff.relationsForStateUpdate()).isEmpty();
+        assertThat(restoreDiff.incompatibleRelations()).containsOnlyKeys(relationName);
+        assertThat(restoreDiff.incompatibleRelations().get(relationName))
+            .contains("One of the published tables has version higher than subscriber's minimal node version")
+            .contains("Table=doc.p1")
+            .contains("Local-Minimal-Version: " + Version.V_6_4_0);
+    }
+
+    @Test
+    public void test_only_compatible_new_partitions_are_restored() throws Exception {
+        var relationName = RelationName.fromIndexName("p1");
+        var oldPartitionName = new PartitionName(relationName, List.of("old"));
+        var newPartitionName = new PartitionName(relationName, List.of("new"));
+
+        var subscriberClusterState = new Builder("subscriber")
+            .withNodeVersion(Version.V_6_4_0)
+            .addPartitionedTable(relationName, List.of())
+            .addSubscription("sub1", List.of("pub1"), List.of("p1"))
+            .build();
+
+        var publisherState = new Builder("publisher")
+            .addPublication("pub1", List.of(relationName.indexNameOrAlias()))
+            .addPartitionedTable(relationName, List.of())
+            .addPartition(
+                oldPartitionName,
+                Settings.builder().put(IndexMetadata.SETTING_VERSION_CREATED, Version.V_6_4_0).build())
+            .addPartition(newPartitionName, Settings.EMPTY)
+            .build();
+        var publisherStateResponse = buildPublisherResponse(publisherState, "pub1");
+
+        var restoreDiff = MetadataTracker.getRestoreDiff(
+            SubscriptionsMetadata.get(subscriberClusterState.metadata()).get("sub1"),
+            subscriberClusterState,
+            publisherStateResponse
+        );
+
+        assertThat(restoreDiff.toRestore()).containsExactly(new TableOrPartition(relationName, oldPartitionName.ident()));
+        assertThat(restoreDiff.incompatibleRelations()).containsOnlyKeys(relationName);
+        assertThat(restoreDiff.relationsForStateUpdate()).isEmpty();
+    }
+
+    @Test
+    public void test_new_partition_created_on_same_minor_version_is_restored() throws Exception {
+        var relationName = RelationName.fromIndexName("p1");
+        var newPartitionName = new PartitionName(relationName, List.of("dummy"));
+
+        var subscriberClusterState = new Builder("subscriber")
+            .withNodeVersion(Version.CURRENT)
+            .addPartitionedTable(relationName, List.of())
+            .addSubscription("sub1", List.of("pub1"), List.of("p1"))
+            .build();
+
+        var publisherState = new Builder("publisher")
+            .addPublication("pub1", List.of(relationName.indexNameOrAlias()))
+            .addPartitionedTable(relationName, List.of(newPartitionName))
+            .build();
+        var publisherStateResponse = buildPublisherResponse(publisherState, "pub1");
+
+        var restoreDiff = MetadataTracker.getRestoreDiff(
+            SubscriptionsMetadata.get(subscriberClusterState.metadata()).get("sub1"),
+            subscriberClusterState,
+            publisherStateResponse
+        );
+
+        assertThat(restoreDiff.toRestore()).containsExactly(new TableOrPartition(relationName, newPartitionName.ident()));
+        assertThat(restoreDiff.incompatibleRelations()).isEmpty();
     }
 }
