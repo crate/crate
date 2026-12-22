@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.elasticsearch.Version;
 import org.elasticsearch.action.admin.cluster.snapshots.restore.RestoreClusterStateListener;
 import org.elasticsearch.action.admin.cluster.snapshots.restore.RestoreSnapshotRequest;
 import org.elasticsearch.action.admin.cluster.snapshots.restore.RestoreSnapshotResponse;
@@ -49,6 +50,7 @@ import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.Client;
 import org.elasticsearch.cluster.ClusterChangedEvent;
 import org.elasticsearch.cluster.ClusterStateListener;
+import org.elasticsearch.cluster.metadata.IndexMetadata;
 import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.cluster.metadata.MetadataUpgradeService;
 import org.elasticsearch.cluster.routing.allocation.AllocationService;
@@ -265,10 +267,14 @@ public class LogicalReplicationService implements ClusterStateListener, Closeabl
      * @param subscriptionName      The name of the subscription relations will be restored for
      * @param restoreSettings       The restore settings needed by the {@link RestoreService}
      * @param tablesToRestore       List of {@link TableOrPartition}'s to update their {@link Subscription.RelationState}
+     * @param keepRelationState     Relations whose {@link Subscription.RelationState} must not be updated by the restore,
+     *                              e.g. because some of their partitions cannot be replicated and the relation is
+     *                              marked as {@link Subscription.State#FAILED}
      */
     public CompletableFuture<Boolean> restore(String subscriptionName,
                                               Settings restoreSettings,
-                                              List<TableOrPartition> tablesToRestore) {
+                                              List<TableOrPartition> tablesToRestore,
+                                              Set<RelationName> keepRelationState) {
         var publisherClusterRepoName = LogicalReplicationRepository.REMOTE_REPOSITORY_PREFIX + subscriptionName;
         final var restoreRequest = new RestoreSnapshotRequest(
             publisherClusterRepoName,
@@ -287,6 +293,7 @@ public class LogicalReplicationService implements ClusterStateListener, Closeabl
         activeOperations.incrementAndGet();
         Set<RelationName> relationNames = tablesToRestore.stream()
             .map(TableOrPartition::table)
+            .filter(relationName -> !keepRelationState.contains(relationName))
             .collect(Collectors.toUnmodifiableSet());
         var restoreFuture = restoreListener
             .whenComplete((_, _) -> activeOperations.decrementAndGet())
@@ -355,6 +362,9 @@ public class LogicalReplicationService implements ClusterStateListener, Closeabl
                                                               Collection<RelationName> relationNames,
                                                               Subscription.State newState,
                                                               @Nullable String failureReason) {
+        if (relationNames.isEmpty()) {
+            return CompletableFuture.completedFuture(true);
+        }
         var oldSubscription = subscriptions().get(subscriptionName);
         if (oldSubscription == null) {
             return CompletableFuture.completedFuture(false);
@@ -393,6 +403,34 @@ public class LogicalReplicationService implements ClusterStateListener, Closeabl
         var request = new UpdateSubscriptionAction.Request(subscriptionName, newSubscription);
         return client.execute(UpdateSubscriptionAction.INSTANCE, request)
             .thenApply(AcknowledgedResponse::isAcknowledged);
+    }
+
+    /**
+     * Published tables or partitions can have metadata or files (e.g. a newer Lucene format) which a subscriber
+     * with a lower version cannot process. Replicating a table or partition created on a higher major/minor
+     * version than the subscriber's minimal node version is therefore not supported.
+     * <p>
+     * The version of the published table/partition is checked, not the publisher cluster's minimal node version:
+     * a publisher cluster can have a higher version but contain old tables, restored from a snapshot, which
+     * can be replicated fine.
+     */
+    @Nullable
+    public static String checkVersionCompatibility(String tableFqn,
+                                                   Version subscriberMinNodeVersion,
+                                                   Settings publishedSettings) {
+        Version publishedVersion = publishedSettings.getAsVersion(IndexMetadata.SETTING_VERSION_CREATED, null);
+        assert publishedVersion != null : "All published tables and partitions must have version created setting";
+        if (publishedVersion != null && subscriberMinNodeVersion.beforeMajorMinor(publishedVersion)) {
+            return String.format(
+                Locale.ENGLISH,
+                "One of the published tables has version higher than subscriber's minimal node version." +
+                " Table=%s, Table-Version=%s, Local-Minimal-Version: %s",
+                tableFqn,
+                publishedVersion,
+                subscriberMinNodeVersion
+            );
+        }
+        return null;
     }
 
     @VisibleForTesting
