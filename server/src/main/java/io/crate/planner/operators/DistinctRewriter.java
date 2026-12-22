@@ -41,6 +41,7 @@ import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.SymbolVisitor;
 import io.crate.metadata.CoordinatorTxnCtx;
 import io.crate.metadata.NodeContext;
+import io.crate.metadata.RowGranularity;
 
 /// Implements the default rewrite of distinct functions in global and group aggregate operators, which is to replace
 /// them with `collect_set()` (in aggregation/group projections) and `collection_agg_func(collect_set(x))` (in a final
@@ -94,7 +95,8 @@ class DistinctRewriter extends SymbolVisitor<UnaryOperator<Function>, Symbol> {
         List<? extends Symbol> outputsCollectionFuncsBound = Lists.map(rewriter.rewrite(outputs, rewriter::toCollectionFunction), paramBinder);
 
         var evalProj = new EvalProjection(
-            InputColumns.create(outputsCollectionFuncsBound, new InputColumns.SourceSymbols(outputsCollectSetBound))
+            InputColumns.create(outputsCollectionFuncsBound, new InputColumns.SourceSymbols(outputsCollectSetBound)),
+            RowGranularity.CLUSTER
         );
 
         return new Result(aggregatesCollectSet, outputsCollectSet, evalProj);

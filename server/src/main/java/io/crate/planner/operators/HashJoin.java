@@ -50,6 +50,7 @@ import io.crate.expression.scalar.cast.CastMode;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;
 import io.crate.metadata.RelationName;
+import io.crate.metadata.RowGranularity;
 import io.crate.planner.DependencyCarrier;
 import io.crate.planner.ExecutionPlan;
 import io.crate.planner.PlannerContext;
@@ -305,7 +306,10 @@ public class HashJoin extends AbstractJoinPlan {
         List<Symbol> projectionOutputs = new ArrayList<>(outputs.size() + 1);
         projectionOutputs.addAll(outputs);
         projectionOutputs.add(firstJoinSymbol);
-        EvalProjection evalProjection = new EvalProjection(InputColumns.create(projectionOutputs, new InputColumns.SourceSymbols(outputs)));
+        EvalProjection evalProjection = new EvalProjection(
+            InputColumns.create(projectionOutputs, new InputColumns.SourceSymbols(outputs)),
+            RowGranularity.CLUSTER
+        );
         executionPlan.addProjection(evalProjection);
         return projectionOutputs;
     }

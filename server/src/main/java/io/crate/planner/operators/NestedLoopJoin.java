@@ -51,6 +51,7 @@ import io.crate.execution.dsl.projection.builder.ProjectionBuilder;
 import io.crate.expression.symbol.SelectSymbol;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;
+import io.crate.metadata.RowGranularity;
 import io.crate.planner.DependencyCarrier;
 import io.crate.planner.ExecutionPlan;
 import io.crate.planner.PlannerContext;
@@ -367,7 +368,7 @@ public class NestedLoopJoin extends AbstractJoinPlan {
         List<Symbol> projectionOutputs = InputColumns.create(
             outputs,
             new InputColumns.SourceSymbols(joinOutputs));
-        return new EvalProjection(projectionOutputs);
+        return new EvalProjection(projectionOutputs, RowGranularity.CLUSTER);
     }
 
     @Override
