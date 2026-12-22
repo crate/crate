@@ -68,6 +68,7 @@ public class IdentifiersTest {
         assertThat(Identifiers.quoteIfNeeded("1column")).isEqualTo("\"1column\"");
         assertThat(Identifiers.quoteIfNeeded("column name")).isEqualTo("\"column name\"");
         assertThat(Identifiers.quoteIfNeeded("col1a")).isEqualTo("col1a");
+        assertThat(Identifiers.quoteIfNeeded("")).isEqualTo("\"\"");
         assertThat(Identifiers.quoteIfNeeded("_col")).isEqualTo("_col");
         assertThat(Identifiers.quoteIfNeeded("col_1")).isEqualTo("col_1");
         assertThat(Identifiers.quoteIfNeeded("col['a']")).isEqualTo("\"col['a']\"");
