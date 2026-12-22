@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.elasticsearch.Version;
 import org.elasticsearch.action.UnavailableShardsException;
 import org.elasticsearch.cluster.ClusterState;
 import org.elasticsearch.cluster.metadata.IndexMetadata;
@@ -123,10 +124,32 @@ public final class RoutingProvider {
                               Set<String> routingValues,
                               boolean ignoreMissingShards,
                               ShardSelection shardSelection) {
+        return forIndices(
+            state,
+            relation,
+            concreteIndicesUUIDs,
+            routingValues,
+            Version.V_EMPTY,
+            ignoreMissingShards,
+            shardSelection
+        );
+    }
+
+    /// @param minVersionForRoutingValues The routing values are only used to select the shards of indices created
+    ///                                   on or after this version, for older indices all shards are selected.
+    ///                                   Used if the routing value of a type changed, so that rows of older indices
+    ///                                   may be stored on a different shard than the routing value points to.
+    public Routing forIndices(ClusterState state,
+                              RelationName relation,
+                              Iterable<String> concreteIndicesUUIDs,
+                              Set<String> routingValues,
+                              Version minVersionForRoutingValues,
+                              boolean ignoreMissingShards,
+                              ShardSelection shardSelection) {
 
         Set<IndexShardRoutingTable> shards;
         try {
-            shards = computeTargetedShards(state, concreteIndicesUUIDs, routingValues);
+            shards = computeTargetedShards(state, concreteIndicesUUIDs, routingValues, minVersionForRoutingValues);
         } catch (IndexNotFoundException e) {
             return new Routing(Collections.emptyMap());
         }
@@ -190,12 +213,13 @@ public final class RoutingProvider {
 
     private static Set<IndexShardRoutingTable> computeTargetedShards(ClusterState clusterState,
                                                                      Iterable<String> concreteIndices,
-                                                                     Set<String> routingValues) {
+                                                                     Set<String> routingValues,
+                                                                     Version minVersionForRoutingValues) {
         LinkedHashSet<IndexShardRoutingTable> set = new LinkedHashSet<>();
         for (String indexUUID : concreteIndices) {
             final IndexRoutingTable indexRouting = indexRoutingTable(clusterState, indexUUID);
             final IndexMetadata indexMetadata = indexMetadata(clusterState, indexUUID);
-            if (!routingValues.isEmpty()) {
+            if (!routingValues.isEmpty() && indexMetadata.getCreationVersion().onOrAfter(minVersionForRoutingValues)) {
                 for (String r : routingValues) {
                     final int routingPartitionSize = indexMetadata.getRoutingPartitionSize();
                     for (int partitionOffset = 0; partitionOffset < routingPartitionSize; partitionOffset++) {

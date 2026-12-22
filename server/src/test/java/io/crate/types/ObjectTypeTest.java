@@ -271,18 +271,20 @@ public class ObjectTypeTest extends DataTypeTestCase<Map<String, Object>> {
                 return value -> "<" + value + ">";
             }
         };
-        ObjectType nestedType = ObjectType.of(ColumnPolicy.DYNAMIC)
+        ObjectType nestedType = ObjectType.of(ColumnPolicy.STRICT)
             .setInnerType("s", innerType)
+            .setInnerType("t", innerType)
             .build();
-        ObjectType objectType = ObjectType.of(ColumnPolicy.DYNAMIC)
+        ObjectType objectType = ObjectType.of(ColumnPolicy.STRICT)
             .setInnerType("s", innerType)
+            .setInnerType("n", innerType)
             .setInnerType("arr", new ArrayType<>(innerType))
             .setInnerType("obj", nestedType)
             .build();
 
         Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("t", "d");
         nested.put("s", "b");
-        nested.put("dynamic", "d");
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("s", "a");
         value.put("n", null);
@@ -290,29 +292,103 @@ public class ObjectTypeTest extends DataTypeTestCase<Map<String, Object>> {
         value.put("obj", nested);
 
         assertThat(objectType.clusteredByValue().toRoutingValue(value))
-            .isEqualTo("{s=<a>, n=null, arr=[<x>, <y>], obj={s=<b>, dynamic=d}}");
+            .isEqualTo("{arr=[<x>, <y>], n=null, obj={s=<b>, t=<d>}, s=<a>}");
         assertThat(objectType.clusteredByValue().toRoutingValue(Map.of())).isEqualTo("{}");
 
         ArrayType<Map<String, Object>> arrayType = new ArrayType<>(objectType);
-        assertThat(arrayType.clusteredByValue().toRoutingValue(List.of(value, nested)))
-            .isEqualTo("[{s=<a>, n=null, arr=[<x>, <y>], obj={s=<b>, dynamic=d}}, {s=<b>, dynamic=d}]");
+        assertThat(arrayType.clusteredByValue().toRoutingValue(List.of(value, Map.of("s", "c"))))
+            .isEqualTo("[{arr=[<x>, <y>], n=null, obj={s=<b>, t=<d>}, s=<a>}, {s=<c>}]");
 
         // object -> array -> object -> text
-        ObjectType level2 = ObjectType.of(ColumnPolicy.DYNAMIC)
+        ObjectType level2 = ObjectType.of(ColumnPolicy.STRICT)
             .setInnerType("s", innerType)
             .build();
-        ObjectType level1 = ObjectType.of(ColumnPolicy.DYNAMIC)
+        ObjectType level1 = ObjectType.of(ColumnPolicy.STRICT)
             .setInnerType("arr", new ArrayType<>(level2))
             .build();
 
-        Map<String, Object> level2Value = new LinkedHashMap<>();
-        level2Value.put("s", "b");
-        // undeclared sub-object: fallback to toString()
-        level2Value.put("dynamic", Map.of("s", "z"));
         Map<String, Object> level1Value = new LinkedHashMap<>();
-        level1Value.put("arr", List.of(level2Value));
+        level1Value.put("arr", List.of(Map.of("s", "b")));
 
         assertThat(level1.clusteredByValue().toRoutingValue(level1Value))
-            .isEqualTo("{arr=[{s=<b>, dynamic={s=z}}]}");
+            .isEqualTo("{arr=[{s=<b>}]}");
+    }
+
+    @Test
+    public void test_clustered_by_value_is_independent_of_key_order() {
+        ObjectType objectType = ObjectType.of(ColumnPolicy.STRICT)
+            .setInnerType("a", DataTypes.INTEGER)
+            .setInnerType("b", DataTypes.INTEGER)
+            .setInnerType("o", ObjectType.of(ColumnPolicy.STRICT)
+                .setInnerType("x", DataTypes.INTEGER)
+                .setInnerType("y", DataTypes.STRING)
+                .build())
+            .build();
+
+        Map<String, Object> nested1 = new LinkedHashMap<>();
+        nested1.put("y", "foo");
+        nested1.put("x", null);
+        Map<String, Object> value1 = new LinkedHashMap<>();
+        value1.put("b", 2);
+        value1.put("a", 1);
+        value1.put("o", nested1);
+
+        Map<String, Object> nested2 = new LinkedHashMap<>();
+        nested2.put("x", null);
+        nested2.put("y", "foo");
+        Map<String, Object> value2 = new LinkedHashMap<>();
+        value2.put("o", nested2);
+        value2.put("a", 1);
+        value2.put("b", 2);
+
+        ClusteredByValue clusteredByValue = objectType.clusteredByValue();
+        assertThat(clusteredByValue.toRoutingValue(value1))
+            .isEqualTo("{a=1, b=2, o={x=null, y=foo}}")
+            .isEqualTo(clusteredByValue.toRoutingValue(value2));
+    }
+
+    @Test
+    public void test_clustered_by_value_is_only_supported_for_strict_objects() {
+        for (ColumnPolicy policy : List.of(ColumnPolicy.DYNAMIC, ColumnPolicy.IGNORED)) {
+            ObjectType objectType = ObjectType.of(policy).setInnerType("a", DataTypes.INTEGER).build();
+            assertThatThrownBy(objectType::clusteredByValue)
+                .isExactlyInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("Type `object` cannot be used as CLUSTERED BY column: " +
+                            "only objects with column policy STRICT are supported");
+            assertThatThrownBy(() -> new ArrayType<>(objectType).clusteredByValue())
+                .isExactlyInstanceOf(UnsupportedOperationException.class);
+
+            // STRICT object with a non-strict child object
+            ObjectType parent = ObjectType.of(ColumnPolicy.STRICT).setInnerType("o", objectType).build();
+            assertThatThrownBy(parent::clusteredByValue)
+                .isExactlyInstanceOf(UnsupportedOperationException.class);
+            // STRICT object with an array of non-strict child objects
+            ObjectType parentOfArray = ObjectType.of(ColumnPolicy.STRICT)
+                .setInnerType("o", new ArrayType<>(objectType))
+                .build();
+            assertThatThrownBy(parentOfArray::clusteredByValue)
+                .isExactlyInstanceOf(UnsupportedOperationException.class);
+        }
+
+        ObjectType withGeoShape = ObjectType.of(ColumnPolicy.STRICT)
+            .setInnerType("s", DataTypes.GEO_SHAPE)
+            .build();
+        assertThatThrownBy(withGeoShape::clusteredByValue)
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Type `geo_shape` cannot be used as CLUSTERED BY column: " +
+                        "equal shapes can have different representations");
+    }
+
+    @Test
+    public void test_unsupported_clustered_by_value_falls_back_to_to_string_for_existing_tables() {
+        // Tables created before 6.6.0 can use non-strict objects as CLUSTERED BY column.
+        // Their rows must keep being routed using toString(), like the existing rows.
+        ObjectType objectType = ObjectType.of(ColumnPolicy.DYNAMIC).setInnerType("a", DataTypes.INTEGER).build();
+        assertThat(ClusteredByValue.isSupported(objectType)).isFalse();
+        assertThat(ClusteredByValue.orLegacy(objectType)).isSameAs(ClusteredByValue.TO_STRING);
+
+        ObjectType strictType = ObjectType.of(ColumnPolicy.STRICT).setInnerType("a", DataTypes.INTEGER).build();
+        assertThat(ClusteredByValue.isSupported(strictType)).isTrue();
+        assertThat(ClusteredByValue.orLegacy(strictType)).isNotSameAs(ClusteredByValue.TO_STRING);
     }
 }

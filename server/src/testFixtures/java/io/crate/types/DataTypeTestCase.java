@@ -324,6 +324,9 @@ public abstract class DataTypeTestCase<T> extends CrateDummyClusterServiceUnitTe
     public void test_routing_value_is_same_as_to_string() throws Exception {
         // Routing of existing rows relies on the `toString()` representation of the value
         DataDef<T> dataDef = getDataDef();
+        assumeTrue(
+            "Data type " + dataDef.type() + " cannot be used as CLUSTERED BY column",
+            ClusteredByValue.isSupported(dataDef.type()));
         T value = dataDef.data().get();
         assertThat(dataDef.type().clusteredByValue().toRoutingValue(value)).isEqualTo(value.toString());
     }

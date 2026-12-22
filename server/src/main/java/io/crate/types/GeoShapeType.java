@@ -252,6 +252,13 @@ public class GeoShapeType extends DataType<Map<String, Object>> implements Strea
         return RamUsageEstimator.alignObjectSize(sizeOf(map));
     }
 
+    /// Equality of geo shapes is topological, so equal shapes can have different representations
+    /// (e.g. a polygon ring starting at a different vertex) and thus different routing values.
+    @Override
+    public ClusteredByValue clusteredByValue() {
+        throw ClusteredByValue.unsupported(this, "equal shapes can have different representations");
+    }
+
     @Override
     public Sort sortSupport() {
         return Sort.NONE;

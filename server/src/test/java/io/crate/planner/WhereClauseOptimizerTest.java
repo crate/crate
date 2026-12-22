@@ -26,6 +26,7 @@ import static io.crate.testing.Asserts.isLiteral;
 import static java.util.Collections.singletonList;
 
 import java.util.List;
+import java.util.Set;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -33,12 +34,15 @@ import org.junit.Test;
 import io.crate.analyze.AnalyzedDeleteStatement;
 import io.crate.analyze.AnalyzedStatement;
 import io.crate.analyze.QueriedSelectRelation;
+import io.crate.analyze.WhereClause;
 import io.crate.analyze.relations.DocTableRelation;
 import io.crate.expression.eval.EvaluatingNormalizer;
 import io.crate.expression.symbol.Symbol;
+import io.crate.metadata.DocTableInfo;
 import io.crate.metadata.RowGranularity;
 import io.crate.test.integration.CrateDummyClusterServiceUnitTest;
 import io.crate.testing.SQLExecutor;
+import io.crate.types.DataType;
 
 public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
 
@@ -51,12 +55,10 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
             .addTable("create table bystring (name string primary key, score double) " +
                       "clustered by (name) ")
             .addTable("create table clustered_by_only (x int) clustered by (x)")
-            .addTable("create table clustered_by_obj (o object as (a int, b int)) clustered by (o)")
-            .addTable("create table clustered_by_nested_obj (o object as (oo object as (a int, b int))) clustered by (o['oo'])")
+            .addTable("create table clustered_by_obj (o object(strict) as (a int, b int)) clustered by (o)")
+            .addTable("create table clustered_by_nested_obj (o object as (oo object(strict) as (a int, b int))) clustered by (o['oo'])")
             .addTable("create table clustered_by_obj_child (o object as (a int, b int)) clustered by (o['a'])")
-            .addTable("create table clustered_by_obj_array (o array(object as (a int, b int))) clustered by (o)")
-            .addTable("create table clustered_by_geo_shape (s geo_shape) clustered by (s)")
-            .addTable("create table clustered_by_geo_shape_array (s array(geo_shape)) clustered by (s)")
+            .addTable("create table clustered_by_obj_array (o array(object(strict) as (a int, b int))) clustered by (o)")
             .addTable(
                 "create table parted (" +
                 "   id int," +
@@ -203,20 +205,27 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
 
     // https://github.com/crate/crate/issues/20755
     @Test
-    public void test_filter_on_object_clustered_by_column_does_not_extract_routing() {
-        WhereClauseOptimizer.DetailedQuery query = optimize(
-            "select * from clustered_by_obj where o = {b=2, a=1}");
-        assertThat(query.clusteredBy()).isEmpty();
-        query = optimize(
-            "select * from clustered_by_nested_obj where o['oo'] = {b=2, a=1}");
-        assertThat(query.clusteredBy()).isEmpty();
+    public void test_filter_on_object_clustered_by_column_extracts_routing_independent_of_key_order() {
+        assertThat(routingValues("select * from clustered_by_obj where o = {b=2, a=1}"))
+            .containsExactly("{a=1, b=2}")
+            .isEqualTo(routingValues("select * from clustered_by_obj where o = {a=1, b=2}"));
+        assertThat(routingValues("select * from clustered_by_nested_obj where o['oo'] = {b=2, a=1}"))
+            .containsExactly("{a=1, b=2}")
+            .isEqualTo(routingValues("select * from clustered_by_nested_obj where o['oo'] = {a=1, b=2}"));
     }
 
     @Test
-    public void test_filter_on_object_array_clustered_by_column_does_not_extract_routing() {
-        WhereClauseOptimizer.DetailedQuery query = optimize(
-            "select * from clustered_by_obj_array where o = [{b=2, a=1}]");
-        assertThat(query.clusteredBy()).isEmpty();
+    public void test_filter_on_object_array_clustered_by_column_extracts_routing_independent_of_key_order() {
+        assertThat(routingValues("select * from clustered_by_obj_array where o = [{b=2, a=1}]"))
+            .containsExactly("[{a=1, b=2}]")
+            .isEqualTo(routingValues("select * from clustered_by_obj_array where o = [{a=1, b=2}]"));
+    }
+
+    private Set<String> routingValues(String statement) {
+        WhereClauseOptimizer.DetailedQuery query = optimize(statement);
+        DocTableInfo table = ((DocTableRelation) ((QueriedSelectRelation) e.analyze(statement)).from().getFirst()).tableInfo();
+        DataType<?> clusteredByType = table.getReference(table.clusteredBy()).valueType();
+        return new WhereClause(query.query(), null, query.clusteredBy()).routingValues(clusteredByType);
     }
 
     @Test
@@ -224,20 +233,6 @@ public class WhereClauseOptimizerTest extends CrateDummyClusterServiceUnitTest {
         WhereClauseOptimizer.DetailedQuery query = optimize(
             "select * from clustered_by_obj_child where o['a'] = 1");
         assertThat(query.clusteredBy()).satisfiesExactly(isLiteral(1));
-    }
-
-    @Test
-    public void test_filter_on_geo_shape_clustered_by_column_does_not_extract_routing() {
-        WhereClauseOptimizer.DetailedQuery query = optimize(
-            "select * from clustered_by_geo_shape where s = 'POLYGON ((1 0, 1 1, 0 1, 0 0, 1 0))'");
-        assertThat(query.clusteredBy()).isEmpty();
-    }
-
-    @Test
-    public void test_filter_on_geo_shape_array_clustered_by_column_does_not_extract_routing() {
-        WhereClauseOptimizer.DetailedQuery query = optimize(
-            "select * from clustered_by_geo_shape_array where s = ['POLYGON ((1 0, 1 1, 0 1, 0 0, 1 0))']");
-        assertThat(query.clusteredBy()).isEmpty();
     }
 
     @Test

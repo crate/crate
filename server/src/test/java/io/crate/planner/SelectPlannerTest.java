@@ -36,7 +36,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.elasticsearch.Version;
 import org.elasticsearch.cluster.metadata.IndexMetadata;
+import org.elasticsearch.common.settings.Settings;
 import org.junit.Test;
 
 import com.carrotsearch.hppc.IntIndexedContainer;
@@ -1549,6 +1551,40 @@ public class SelectPlannerTest extends CrateDummyClusterServiceUnitTest {
             .mapToInt(x -> x.size())
             .sum();
         assertThat(numShards).isEqualTo(1);
+    }
+
+    @Test
+    public void test_collect_phase_narrows_shard_selection_based_on_object_clustered_by_column() throws Exception {
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (o object(strict) as (a int, b int)) clustered by (o) into 2 shards")
+            .addTable("create table tbl_arr (o array(object(strict) as (a int, b int))) clustered by (o) into 2 shards");
+
+        assertThat(numRoutedShards(e.plan("select * from tbl where o = {b=2, a=1}"))).isEqualTo(1);
+        assertThat(numRoutedShards(e.plan("select * from tbl_arr where o = [{b=2, a=1}]"))).isEqualTo(1);
+    }
+
+    @Test
+    public void test_collect_phase_uses_all_shards_for_object_clustered_by_column_of_table_created_before_6_6_0() throws Exception {
+        Settings settings = Settings.builder()
+            .put(IndexMetadata.SETTING_INDEX_VERSION_CREATED.getKey(), Version.V_6_5_0)
+            .build();
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("create table tbl (o object(strict) as (a int, b int)) clustered by (o) into 2 shards", settings)
+            .addTable("create table tbl_arr (o array(object(strict) as (a int, b int))) clustered by (o) into 2 shards", settings)
+            .addTable("create table tbl_int (x int) clustered by (x) into 2 shards", settings);
+
+        assertThat(numRoutedShards(e.plan("select * from tbl where o = {b=2, a=1}"))).isEqualTo(2);
+        assertThat(numRoutedShards(e.plan("select * from tbl_arr where o = [{b=2, a=1}]"))).isEqualTo(2);
+        // Routing of other types did not change
+        assertThat(numRoutedShards(e.plan("select * from tbl_int where x = 1"))).isEqualTo(1);
+    }
+
+    private static int numRoutedShards(Collect collect) {
+        RoutedCollectPhase routedCollectPhase = (RoutedCollectPhase) collect.collectPhase();
+        return routedCollectPhase.routing().locations().values().stream()
+            .flatMap(x -> x.values().stream())
+            .mapToInt(x -> x.size())
+            .sum();
     }
 
     @Test

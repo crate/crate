@@ -75,7 +75,9 @@ public class RowShardResolver {
             routingInput = null;
             clusteredByValue = null;
         } else {
-            clusteredByValue = routingSymbol.valueType().clusteredByValue();
+            // Tables created before 6.6.0 can use types which are not supported anymore,
+            // keep routing them using toString() so that new rows are routed like existing rows.
+            clusteredByValue = ClusteredByValue.orLegacy(routingSymbol.valueType());
             int idx = primaryKeySymbols.indexOf(routingSymbol);
             if (idx == -1) {
                 routingInput = context.add(routingSymbol);

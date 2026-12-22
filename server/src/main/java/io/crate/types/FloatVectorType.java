@@ -241,6 +241,13 @@ public class FloatVectorType extends DataType<float[]> implements Streamer<float
         return STORAGE_SUPPORT;
     }
 
+    /// Values are {@code float[]}, whose {@code toString()} is based on the identity of the array,
+    /// so equal vectors result in different routing values.
+    @Override
+    public ClusteredByValue clusteredByValue() {
+        throw ClusteredByValue.unsupported(this, "its values have no stable string representation");
+    }
+
     @Override
     public Sort sortSupport() {
         return Sort.COMPARATOR;

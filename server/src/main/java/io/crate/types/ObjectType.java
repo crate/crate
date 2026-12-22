@@ -657,25 +657,40 @@ public class ObjectType extends DataType<Map<String, Object>> implements Streame
     }
 
     /// Composes the routing value out of the routing values of the inner types,
-    /// matching the format of {@link java.util.AbstractMap#toString()}.
+    /// in the format of {@link java.util.AbstractMap#toString()}, with the entries sorted by key,
+    /// so that equal objects always result in the same routing value.
     ///
-    /// Note: Entries are emitted in the iteration order of the given map, which is
-    /// not deterministic (e.g. for `HashMap`), so equal objects may yield different
-    /// routing values. Therefore, the clustered by value of an object is currently
-    /// not used to narrow down the shards to query, all shards are queried instead.
+    /// Only supported for `STRICT` objects, which in turn requires all inner types to support it
+    /// (e.g. nested objects must be `STRICT` as well).
+    /// For `DYNAMIC` and `IGNORED` objects, the type of an undeclared sub-column is not known when the
+    /// routing value is computed. The value can still change when it is indexed, after the sub-column
+    /// was added by another row (e.g. `1.5` stored as `1` into a `BIGINT` sub-column), and
+    /// equality of untyped values casts across types (e.g. `'1'` equals `1`), so equal objects
+    /// could result in different routing values.
+    ///
+    /// Note: Tables (or partitions) created before {@link Version#V_6_6_0} used the iteration
+    /// order of the map, so their rows can be stored on any shard. For those, all shards are queried,
+    /// see {@link io.crate.metadata.RoutingProvider}.
+    /// Objects cannot be used as primary keys, so a table clustered by an object has no primary key,
+    /// and the routing value is only used to select the shard of a row, never to look up a row by its id.
     @Override
     public ClusteredByValue clusteredByValue() {
+        if (columnPolicy != ColumnPolicy.STRICT) {
+            throw ClusteredByValue.unsupported(this, "only objects with column policy STRICT are supported");
+        }
         HashMap<String, ClusteredByValue> innerClusteredByValues = HashMap.newHashMap(innerTypes.size());
         for (var entry : innerTypes.entrySet()) {
+            // throws if the inner type is unsupported
             innerClusteredByValues.put(entry.getKey(), entry.getValue().clusteredByValue());
         }
         return value -> {
             @SuppressWarnings("unchecked")
             Map<String, Object> map = (Map<String, Object>) value;
+            List<String> keys = new ArrayList<>(map.keySet());
+            Collections.sort(keys);
             StringJoiner joiner = new StringJoiner(", ", "{", "}");
-            for (var entry : map.entrySet()) {
-                String key = entry.getKey();
-                Object item = entry.getValue();
+            for (String key : keys) {
+                Object item = map.get(key);
                 String routingValue = item == null
                     ? "null"
                     : innerClusteredByValues.getOrDefault(key, ClusteredByValue.TO_STRING).toRoutingValue(item);

@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -42,6 +43,7 @@ import io.crate.metadata.NodeContext;
 import io.crate.metadata.Reference;
 import io.crate.planner.operators.SubQueryAndParamBinder;
 import io.crate.planner.operators.SubQueryResults;
+import io.crate.types.ClusteredByValue;
 
 public record AnalyzedAlterTableAddColumn(
         DocTableInfo table,
@@ -81,6 +83,7 @@ public record AnalyzedAlterTableAddColumn(
             }
             newColumns.add(reference);
         }
+        ensureClusteredByStaysSupported(newColumns);
         Map<String, String> checkConstraints = new LinkedHashMap<>();
         for (var entry : checks.entrySet()) {
             String constraintName = entry.getKey();
@@ -99,5 +102,36 @@ public record AnalyzedAlterTableAddColumn(
             checkConstraints,
             pkIndices
         );
+    }
+
+    /// Adding a sub-column to the `CLUSTERED BY` column changes its type, which must still support routing,
+    /// otherwise new rows would be routed differently than existing ones (see {@link ClusteredByValue#orLegacy}).
+    /// Only the new sub-columns change the type, so it is sufficient to check those.
+    /// Tables created before 6.6.0 whose `CLUSTERED BY` type is already unsupported keep routing via
+    /// {@code toString()}, so they are not affected.
+    private void ensureClusteredByStaysSupported(List<Reference> newColumns) {
+        ColumnIdent clusteredBy = table.clusteredBy();
+        if (clusteredBy == null) {
+            return;
+        }
+        Reference clusteredByRef = table.getReference(clusteredBy);
+        if (clusteredByRef == null || ClusteredByValue.isSupported(clusteredByRef.valueType()) == false) {
+            return;
+        }
+        for (Reference newColumn : newColumns) {
+            if (newColumn.column().isChildOf(clusteredBy) && table.getReference(newColumn.column()) == null) {
+                try {
+                    newColumn.valueType().clusteredByValue();
+                } catch (UnsupportedOperationException e) {
+                    throw new IllegalArgumentException(String.format(
+                        Locale.ENGLISH,
+                        "Cannot add column `%s` to CLUSTERED BY column `%s`. %s",
+                        newColumn.column().sqlFqn(),
+                        clusteredBy.sqlFqn(),
+                        e.getMessage()
+                    ), e);
+                }
+            }
+        }
     }
 }

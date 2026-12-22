@@ -446,10 +446,31 @@ public final class DocTableInfo implements TableInfo, ShardedTable, StoredTable 
             state,
             ident,
             indices,
-            whereClause.routingValues(),
+            whereClause.routingValues(clusteredByType()),
+            minVersionForRoutingValues(),
             isPartitioned,
             shardSelection
         );
+    }
+
+    /// Before 6.6.0 the routing value of objects depended on the key order of the object
+    /// (see {@link ObjectType#clusteredByValue()}), so rows of tables/partitions created before
+    /// can be stored on any shard.
+    private Version minVersionForRoutingValues() {
+        DataType<?> type = clusteredByType();
+        if (type != null && ArrayType.unnest(type).id() == ObjectType.ID) {
+            return Version.V_6_6_0;
+        }
+        return Version.V_EMPTY;
+    }
+
+    @Nullable
+    private DataType<?> clusteredByType() {
+        if (clusteredBy == null) {
+            return null;
+        }
+        Reference clusteredByRef = getReference(clusteredBy);
+        return clusteredByRef == null ? null : clusteredByRef.valueType();
     }
 
     @Override

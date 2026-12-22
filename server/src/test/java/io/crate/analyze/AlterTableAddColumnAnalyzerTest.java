@@ -110,6 +110,41 @@ public class AlterTableAddColumnAnalyzerTest extends CrateDummyClusterServiceUni
     }
 
     @Test
+    public void test_cannot_add_column_making_clustered_by_column_unsupported() throws Exception {
+        e = SQLExecutor.of(clusterService)
+            .addTable("create table t (o object(strict) as (a int, oo object(strict) as (b int))) clustered by (o)")
+            .addTable("create table t_arr (o array(object(strict) as (a int))) clustered by (o)");
+
+        String strictOnly = "Type `object` cannot be used as CLUSTERED BY column: " +
+                            "only objects with column policy STRICT are supported";
+        assertThatThrownBy(() -> analyze("alter table t add column o['x'] object as (y int)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot add column `o['x']` to CLUSTERED BY column `o`. " + strictOnly);
+        assertThatThrownBy(() -> analyze("alter table t add column o['oo']['x'] object(ignored)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot add column `o['oo']['x']` to CLUSTERED BY column `o`. " + strictOnly);
+        assertThatThrownBy(() -> analyze("alter table t add column o['g'] geo_shape"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot add column `o['g']` to CLUSTERED BY column `o`. " +
+                        "Type `geo_shape` cannot be used as CLUSTERED BY column: " +
+                        "equal shapes can have different representations");
+        assertThatThrownBy(() -> analyze("alter table t add column o['x'] object(strict) as (g geo_shape)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Cannot add column `o['x']` to CLUSTERED BY column `o`.");
+        assertThatThrownBy(() -> analyze("alter table t_arr add column o['x'] object as (y int)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot add column `o['x']` to CLUSTERED BY column `o`. " + strictOnly);
+
+        // supported types are fine
+        assertThat(analyze("alter table t add column o['c'] int").references())
+            .anySatisfy(ref -> assertThat(ref.column()).isEqualTo(ColumnIdent.of("o", "c")));
+        assertThat(analyze("alter table t add column o['x'] object(strict) as (y int)").references())
+            .anySatisfy(ref -> assertThat(ref.column()).isEqualTo(ColumnIdent.of("o", List.of("x", "y"))));
+        assertThat(analyze("alter table t_arr add column o['b'] text").references())
+            .anySatisfy(ref -> assertThat(ref.column()).isEqualTo(ColumnIdent.of("o", "b")));
+    }
+
+    @Test
     public void testAddColumnThatExistsAlready() throws Exception {
         e = SQLExecutor.of(clusterService)
             .addTable("create table users (name text)");

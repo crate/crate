@@ -36,6 +36,7 @@ import io.crate.expression.symbol.Literal;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.PartitionName;
 import io.crate.metadata.doc.SysColumns;
+import io.crate.types.DataType;
 
 public class WhereClause {
 
@@ -123,13 +124,32 @@ public class WhereClause {
         return clusteredBy;
     }
 
-    public Set<String> routingValues() {
+    /// Returns the routing values of the {@link #clusteredBy()} values, or an empty set if all shards must be queried.
+    ///
+    /// @param clusteredByType The type of the `CLUSTERED BY` column. The values are cast to it before computing
+    ///                        the routing value, so that the routing value is computed the same way as for
+    ///                        inserted rows (e.g. using the column policy and inner types of an object column,
+    ///                        instead of the ones of an object literal).
+    ///                        If null, the type of the values is used.
+    public Set<String> routingValues(@Nullable DataType<?> clusteredByType) {
         if (clusteredBy.isEmpty() == false) {
             HashSet<String> result = HashSet.newHashSet(clusteredBy.size());
             for (Symbol symbol : clusteredBy) {
                 assert symbol instanceof Literal : "clustered by symbols must be literals";
                 Literal<?> literal = (Literal<?>) symbol;
-                result.add(literal.valueType().clusteredByValue().toRoutingValue(literal.value()));
+                Object value = literal.value();
+                DataType<?> type = literal.valueType();
+                if (clusteredByType != null) {
+                    try {
+                        value = clusteredByType.implicitCast(value);
+                    } catch (IllegalArgumentException | ClassCastException e) {
+                        // The value cannot be stored in the column (e.g. a sub-column value which cannot be
+                        // converted to its declared type), so it cannot narrow down the shards; query all shards.
+                        return Set.of();
+                    }
+                    type = clusteredByType;
+                }
+                result.add(type.clusteredByValue().toRoutingValue(value));
             }
             return result;
         } else {

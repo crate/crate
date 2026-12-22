@@ -94,6 +94,17 @@ Example::
     ... ) clustered by (first_column);
     CREATE OK, 1 row affected (... sec)
 
+.. NOTE::
+
+    Columns of type :ref:`OBJECT <type-object>` can only be used as routing
+    column if their :ref:`column policy <type-object-column-policy>` is
+    ``STRICT``, and the column policy of all their nested objects is
+    ``STRICT`` as well. Columns of type
+    :ref:`GEO_SHAPE <data-types-geo-shape>` (or arrays of it) and
+    :ref:`FLOAT_VECTOR <type-float_vector>` cannot be used as routing column,
+    neither can ``STRICT`` objects containing them. Use a
+    child column of a primitive type instead, e.g. ``clustered by (obj['id'])``.
+
 
 If :ref:`primary key constraints <constraints-primary-key>` are defined, the
 routing column definition can be omitted as primary key columns are always used

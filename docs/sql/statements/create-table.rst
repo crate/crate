@@ -291,6 +291,14 @@ across a cluster.
   defined, it will be used as the default routing column, otherwise the
   :ref:`internal document ID <sql_administration_system_column_id>` is used.
 
+  Columns of type :ref:`OBJECT <type-object>` can only be used as
+  ``routing_column`` if their :ref:`column policy <type-object-column-policy>`
+  and the column policy of all their nested objects are ``STRICT``. Columns
+  of type :ref:`GEO_SHAPE <data-types-geo-shape>` (or arrays of it) and
+  :ref:`FLOAT_VECTOR <type-float_vector>` cannot be used as
+  ``routing_column``. A child column of an object can be used, as long as
+  its type is supported.
+
 .. SEEALSO::
 
     :ref:`Data definition: Sharding <ddl-sharding>`

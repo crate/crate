@@ -38,6 +38,7 @@ import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.NodeContext;
 import io.crate.metadata.TransactionContext;
 import io.crate.planner.operators.SubQueryResults;
+import io.crate.types.ClusteredByValue;
 import io.crate.types.DataTypes;
 import io.crate.types.LongType;
 
@@ -110,7 +111,7 @@ public class DocKeys implements Iterable<DocKeys.DocKey> {
             if (clusteredByIdx >= 0) {
                 Symbol clusteredBy = key.get(clusteredByIdx);
                 Object value = SymbolEvaluator.evaluate(txnCtx, nodeCtx, clusteredBy, params, subQueryResults);
-                return clusteredBy.valueType().clusteredByValue().toRoutingValue(value);
+                return ClusteredByValue.orLegacy(clusteredBy.valueType()).toRoutingValue(value);
             }
             return getId(txnCtx, nodeCtx, params, subQueryResults);
         }

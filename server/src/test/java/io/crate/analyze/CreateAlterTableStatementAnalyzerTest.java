@@ -438,6 +438,72 @@ public class CreateAlterTableStatementAnalyzerTest extends CrateDummyClusterServ
     }
 
     @Test
+    public void test_create_table_with_non_strict_object_in_clustered_by_is_not_allowed() {
+        String strictOnly = "Type `object` cannot be used as CLUSTERED BY column: " +
+                            "only objects with column policy STRICT are supported";
+        assertThatThrownBy(
+            () -> analyze("create table t (o object as (a int, b int)) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o` in CLUSTERED BY clause. " + strictOnly);
+        assertThatThrownBy(
+            () -> analyze("create table t (o object(ignored) as (a int)) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o` in CLUSTERED BY clause. " + strictOnly);
+        assertThatThrownBy(
+            () -> analyze("create table t (o array(object(dynamic) as (a int))) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o` in CLUSTERED BY clause. " + strictOnly);
+        assertThatThrownBy(
+            () -> analyze("create table t (o object as (oo object as (a int))) clustered by (o['oo'])"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o['oo']` in CLUSTERED BY clause. " + strictOnly);
+        // STRICT parent with non-strict children
+        assertThatThrownBy(
+            () -> analyze("create table t (o object(strict) as (oo object(ignored) as (a int))) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o` in CLUSTERED BY clause. " + strictOnly);
+        assertThatThrownBy(
+            () -> analyze("create table t (o object(strict) as (oo array(object as (a int)))) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o` in CLUSTERED BY clause. " + strictOnly);
+    }
+
+    @Test
+    public void test_create_table_with_geo_shape_or_float_vector_in_clustered_by_is_not_allowed() {
+        String geoShape = "Type `geo_shape` cannot be used as CLUSTERED BY column: " +
+                          "equal shapes can have different representations";
+        assertThatThrownBy(
+            () -> analyze("create table t (g geo_shape) clustered by (g)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `g` in CLUSTERED BY clause. " + geoShape);
+        assertThatThrownBy(
+            () -> analyze("create table t (g array(geo_shape)) clustered by (g)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `g` in CLUSTERED BY clause. " + geoShape);
+        assertThatThrownBy(
+            () -> analyze("create table t (o object(strict) as (a int, g geo_shape)) clustered by (o)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Cannot use column `o` in CLUSTERED BY clause. " + geoShape);
+        assertThatThrownBy(
+            () -> analyze("create table t (v float_vector(2)) clustered by (v)"))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("Cannot use column `v` in CLUSTERED BY clause. Type `float_vector")
+            .hasMessageEndingWith("cannot be used as CLUSTERED BY column: its values have no stable string representation");
+    }
+
+    @Test
+    public void test_create_table_with_strict_object_or_object_child_in_clustered_by_is_allowed() {
+        BoundCreateTable analysis = analyze("create table t (o object(strict) as (a int, b int)) clustered by (o)");
+        assertThat(analysis.routingColumn()).isEqualTo(ColumnIdent.of("o"));
+        analysis = analyze(
+            "create table t (o array(object(strict) as (a int, oo object(strict) as (b int)))) clustered by (o)");
+        assertThat(analysis.routingColumn()).isEqualTo(ColumnIdent.of("o"));
+        // child column of a primitive type of a non-strict object
+        analysis = analyze("create table t (o object as (a int, b int)) clustered by (o['a'])");
+        assertThat(analysis.routingColumn()).isEqualTo(ColumnIdent.of("o", "a"));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void testCreateTableWithObjects() {
         BoundCreateTable analysis = analyze(

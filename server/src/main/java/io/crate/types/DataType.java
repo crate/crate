@@ -333,6 +333,9 @@ public abstract class DataType<T> implements Comparable<DataType<?>>, Writeable,
 
     /// Returns the {@link ClusteredByValue} used to compute the routing value if the type is used as
     /// `CLUSTERED BY` column.
+    ///
+    /// @throws UnsupportedOperationException if the type cannot produce a stable routing value,
+    ///                                       see {@link ClusteredByValue#unsupported(DataType, String)}.
     public ClusteredByValue clusteredByValue() {
         return ClusteredByValue.TO_STRING;
     }

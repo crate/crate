@@ -78,7 +78,7 @@ public class DocTableRelationTest extends CrateDummyClusterServiceUnitTest {
     public void test_updating_child_of_clustered_object_root_is_not_supported() {
         DocTableInfo tableInfo = SQLExecutor.tableInfo(
             new RelationName("doc", "t1"),
-            "create table doc.t1 (o object as (x int)) clustered by (o)",
+            "create table doc.t1 (o object(strict) as (x int)) clustered by (o)",
             clusterService);
         DocTableRelation rel = new DocTableRelation(tableInfo);
 

@@ -53,8 +53,7 @@ import io.crate.planner.operators.SubQueryAndParamBinder;
 import io.crate.planner.operators.SubQueryResults;
 import io.crate.planner.optimizer.symbol.Optimizer;
 import io.crate.session.Session;
-import io.crate.types.ArrayType;
-import io.crate.types.GeoShapeType;
+import io.crate.types.ClusteredByValue;
 import io.crate.types.ObjectType;
 
 /**
@@ -179,7 +178,7 @@ public final class WhereClauseOptimizer {
         var optimizedCastsQuery = Optimizer.optimizeCasts(query, txnCtx, nodeCtx, timeoutToken);
         EqMatches pkMatches = eqExtractor.extractMatches(pkCols, optimizedCastsQuery, txnCtx, timeoutToken);
         Set<Symbol> clusteredBy = Collections.emptySet();
-        if (table.clusteredBy() != null && hasUnstableRoutingValue(table, table.clusteredBy()) == false) {
+        if (table.clusteredBy() != null && supportsRouting(table, table.clusteredBy())) {
             EqualityExtractor.EqMatches clusteredByMatches = eqExtractor.extractParentMatches(
                 Collections.singletonList(table.clusteredBy()), optimizedCastsQuery, txnCtx, timeoutToken);
             List<List<Symbol>> clusteredBySymbols = clusteredByMatches.matches();
@@ -227,19 +226,16 @@ public final class WhereClauseOptimizer {
         );
     }
 
-    /// Returns true if values which are equal can result in different routing values, in which case the routing
-    /// value of the filter value cannot be used to narrow down the shards which we query.
+    /// Returns false if values which are equal can result in different routing values, in which case the routing
+    /// value of the filter value cannot be used to narrow down the shards to query.
+    /// Such types are rejected as `CLUSTERED BY` column since 6.6.0, but tables created before can still use them
+    /// (see {@link ClusteredByValue#orLegacy(io.crate.types.DataType)}).
     ///
-    /// - For objects (or arrays of objects) the routing value depends on the key order of the map.
-    /// - For geo shapes (or arrays of geo shapes) equality is topological, so equal shapes can have different
-    ///   representations (e.g. a polygon ring starting at a different vertex) and thus different routing values.
-    private static boolean hasUnstableRoutingValue(DocTableInfo table, ColumnIdent column) {
+    /// Tables/partitions created before 6.6.0 using a supported object type still query all shards, as the routing
+    /// value of objects changed (see {@link ObjectType#clusteredByValue()} and {@link io.crate.metadata.RoutingProvider}).
+    private static boolean supportsRouting(DocTableInfo table, ColumnIdent column) {
         Reference ref = table.getReference(column);
-        if (ref == null) {
-            return false;
-        }
-        int innerTypeId = ArrayType.unnest(ref.valueType()).id();
-        return innerTypeId == ObjectType.ID || innerTypeId == GeoShapeType.ID;
+        return ref == null || ClusteredByValue.isSupported(ref.valueType());
     }
 
     private static List<Integer> getPartitionIndices(List<ColumnIdent> pkCols, List<ColumnIdent> partitionCols) {

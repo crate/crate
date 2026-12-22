@@ -44,6 +44,29 @@ Version 6.6.0 - Unreleased
 Breaking Changes
 ================
 
+- Creating a table with a ``CLUSTERED BY`` column of the following types is no
+  longer allowed:
+
+  - ``OBJECT`` (or an array of it), unless its column policy is ``STRICT``
+    and all its nested objects are ``STRICT`` as well, e.g.::
+
+      CREATE TABLE t (o OBJECT AS (a INTEGER, b INTEGER)) CLUSTERED BY (o);
+
+    For ``DYNAMIC`` and ``IGNORED`` objects, the type of undeclared
+    sub-columns is not known when a row is routed, so equal values could be
+    stored in different shards. Use ``OBJECT(STRICT)`` or a child column of a
+    primitive type instead, e.g. ``CLUSTERED BY (o['a'])``.
+
+  - ``GEO_SHAPE`` (or an array of it), including ``STRICT`` objects with a
+    ``GEO_SHAPE`` sub-column, as equal shapes can have different
+    representations.
+
+  - ``FLOAT_VECTOR``, as its values cannot be used to consistently route
+    equal values to the same shard.
+
+  Existing tables are not affected. Adding a sub-column to an ``OBJECT``
+  ``CLUSTERED BY`` column which would make it one of the types above is
+  rejected as well.
 
 Deprecations
 ============
@@ -130,6 +153,15 @@ Performance and Resilience Improvements
   aggregates, when the grouping columns include all columns of an explicit
   primary key. In these cases, we can skip unnecessary duplicate elimination
   because the primary key guarantees that each row is unique.
+
+- Improved the performance of queries filtering on an ``OBJECT(STRICT)`` or
+  ``ARRAY(OBJECT(STRICT))`` ``CLUSTERED BY`` column, e.g.::
+
+      SELECT * FROM t WHERE o = {a=1, b=2};
+
+  Only the shard the filter value is routed to is queried, instead of all
+  shards. This applies only to tables and partitions created on or after
+  version 6.6.0.
 
 Administration and Operations
 -----------------------------
