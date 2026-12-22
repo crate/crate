@@ -21,6 +21,7 @@
 
 package io.crate.expression.scalar.arithmetic;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Collections;
@@ -31,6 +32,7 @@ import org.junit.Test;
 
 import io.crate.exceptions.UnsupportedFunctionException;
 import io.crate.expression.scalar.ScalarTestCase;
+import io.crate.expression.symbol.Symbol;
 
 public class MapFunctionTest extends ScalarTestCase {
 
@@ -57,5 +59,11 @@ public class MapFunctionTest extends ScalarTestCase {
         // variable args
         m.put("bar", "some");
         assertEvaluate("_map('foo', 10, 'bar', 'some')", m);
+    }
+
+    @Test
+    public void test_print_map_with_empty_key() {
+        Symbol symbol = sqlExpressions.asSymbol("{\"\" = id}");
+        assertThat(symbol.toString()).isEqualTo("{\"\" = id}");
     }
 }

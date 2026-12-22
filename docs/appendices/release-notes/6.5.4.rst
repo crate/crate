@@ -211,3 +211,10 @@ Fixes
   be returned as ``TEXT`` instead of the column's type, e.g. ``_doc['p'] + 1``
   failed with a ``ClassCastException`` for a partition column ``p`` of type
   ``INTEGER``.
+
+- Fixed an issue that caused ``EXPLAIN`` to fail with a
+  ``StringIndexOutOfBoundsException`` if the query contained an object
+  with an empty key and a non-literal value, e.g.::
+
+      EXPLAIN SELECT {"" = id} FROM tbl
+

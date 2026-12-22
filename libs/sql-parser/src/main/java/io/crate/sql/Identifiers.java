@@ -117,10 +117,13 @@ public final class Identifiers {
      * Quotes are not required only if:
      *   1) the first char is a lower case or '_' and
      *   2) the remaining chars are lower cases, digits, or '_'.
+     * An empty identifier (e.g. an empty object key) always requires quotes.
      */
     private static boolean quotesNotRequired(String identifier) {
-        assert identifier != null && !identifier.isEmpty() : "null or empty idents should not be possible";
-
+        assert identifier != null : "null idents should not be possible";
+        if (identifier.isEmpty()) {
+            return false;
+        }
         char c = identifier.charAt(0);
         if (c != '_' && !isLowerCase(c)) {
             return false;
