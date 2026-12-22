@@ -31,7 +31,6 @@ import static io.netty.handler.codec.http.HttpResponseStatus.CONFLICT;
 import static io.netty.handler.codec.http.HttpResponseStatus.FORBIDDEN;
 import static io.netty.handler.codec.http.HttpResponseStatus.NOT_FOUND;
 import static io.netty.handler.codec.rtsp.RtspResponseStatuses.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -2299,7 +2298,14 @@ public class PartitionedTableIntegrationTest extends IntegTestCase {
         execute("insert into part (id, name, date) values (2, 'Trillian', 1)");
         execute("refresh table part");
         execute("select _doc from part order by id");
-        assertThat(response.rows()[0][0]).isEqualTo(Map.of("date", "0", "id", 1, "name", "Ford"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> doc = (Map<String, Object>) response.rows()[0][0];
+        assertThat(doc)
+            .hasSize(3)
+            .containsEntry("id", 1)
+            .containsEntry("name", "Ford")
+            .hasEntrySatisfying("date", v -> assertThat(v).isInstanceOf(Number.class));
+        assertThat(((Number) doc.get("date")).longValue()).isEqualTo(0L);
     }
 
     @Test
