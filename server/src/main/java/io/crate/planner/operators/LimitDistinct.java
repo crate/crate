@@ -99,9 +99,11 @@ public final class LimitDistinct extends ForwardingLogicalPlan {
         if (executionPlan.resultDescription().hasRemainingLimitOrOffset()) {
             executionPlan = Merge.ensureOnHandler(executionPlan, plannerContext);
         }
+        RowGranularity granularity = source.preferShardProjections() ? RowGranularity.SHARD : RowGranularity.CLUSTER;
         if (!source.outputs().equals(outputs)) {
             EvalProjection evalProjection = new EvalProjection(
-                InputColumns.create(outputs, new InputColumns.SourceSymbols(source.outputs()))
+                InputColumns.create(outputs, new InputColumns.SourceSymbols(source.outputs())),
+                granularity
             );
             executionPlan.addProjection(evalProjection);
         }
@@ -128,7 +130,7 @@ public final class LimitDistinct extends ForwardingLogicalPlan {
             new LimitDistinctProjection(
                 limit + offset,
                 inputColOutputs,
-                source.preferShardProjections() ? RowGranularity.SHARD : RowGranularity.CLUSTER
+                granularity
             )
         );
         boolean onHandler = ExecutionPhases.executesOnHandler(

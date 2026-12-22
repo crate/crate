@@ -24,7 +24,6 @@ package io.crate.planner;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.Asserts.isReference;
 import static java.util.Collections.singletonList;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Collection;
@@ -1187,6 +1186,38 @@ public class SelectPlannerTest extends CrateDummyClusterServiceUnitTest {
               └ Rename[address] AS u
                 └ Collect[doc.users | [address] | true]
             """
+        );
+    }
+
+    @Test
+    public void test_limit_distinct_on_subscript_on_obj_output_of_sub_relation() throws Exception {
+        SQLExecutor e = SQLExecutor.builder(clusterService)
+            .setNumNodes(2)
+            .build()
+            .addTable(TableDefinitions.USER_TABLE_DEFINITION);
+        e.updateTableStats(Map.of(new RelationName("doc", "users"), new Stats(20, 20, Map.of())));
+
+        String stmt = "SELECT DISTINCT address['postcode'] FROM (SELECT address FROM users) AS u LIMIT 10";
+        LogicalPlan plan = e.logicalPlan(stmt);
+        assertThat(plan).isEqualTo(
+            """
+            LimitDistinct[10;0 | [address['postcode']]]
+              └ Rename[address] AS u
+                └ Collect[doc.users | [address] | true]
+            """
+        );
+        Merge merge = e.plan(stmt);
+        Collect collect = (Collect) merge.subPlan();
+        // The EvalProjection must run on shard level, before the shard level LimitDistinctProjection
+        assertThat(collect.collectPhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(EvalProjection.class);
+                assertThat(p.requiredGranularity()).isEqualTo(RowGranularity.SHARD);
+            },
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitDistinctProjection.class);
+                assertThat(p.requiredGranularity()).isEqualTo(RowGranularity.SHARD);
+            }
         );
     }
 
