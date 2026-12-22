@@ -760,19 +760,23 @@ public final class DocTableInfo implements TableInfo, ShardedTable, StoredTable 
     }
 
 
+    private static boolean isSameOrChildOf(ColumnIdent column, ColumnIdent parent) {
+        return column.equals(parent) || column.isChildOf(parent);
+    }
+
     private void validateDropColumns(List<DropColumn> dropColumns) {
         var leftOverCols = rootColumns().stream().map(Reference::column).collect(Collectors.toSet());
         for (int i = 0 ; i < dropColumns.size(); i++) {
             var refToDrop = dropColumns.get(i).ref();
             var colToDrop = refToDrop.column();
             for (var indexRef : indexColumns()) {
-                if (indexRef.columns().contains(refToDrop)) {
+                if (indexRef.columns().stream().anyMatch(r -> isSameOrChildOf(r.column(), colToDrop))) {
                     throw new UnsupportedOperationException("Dropping column: " + colToDrop.sqlFqn() + " which " +
                                                             "is part of INDEX: " + indexRef + " is not allowed");
                 }
             }
             for (var genRef : generatedColumns()) {
-                if (genRef.referencedReferences().contains(refToDrop)) {
+                if (genRef.referencedReferences().stream().anyMatch(r -> isSameOrChildOf(r.column(), colToDrop))) {
                     throw new UnsupportedOperationException(String.format(
                         Locale.ENGLISH,
                         "Cannot drop column `%s`. It's used in generated column `%s`: %s",
@@ -1391,7 +1395,7 @@ public final class DocTableInfo implements TableInfo, ShardedTable, StoredTable 
 
     /**
      * Returns the persisted table OID.
-     *
+     * <p>
      * Tables created before 6.3 are assigned OID_UNASSIGNED. Use RelationLookup#getDisplayRelationOid when exposing
      * relation OIDs to users.
      */
