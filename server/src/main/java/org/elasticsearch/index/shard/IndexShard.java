@@ -62,6 +62,7 @@ import org.apache.lucene.search.QueryCachingPolicy;
 import org.apache.lucene.search.ReferenceManager;
 import org.apache.lucene.search.UsageTrackingQueryCachingPolicy;
 import org.apache.lucene.store.AlreadyClosedException;
+import org.apache.lucene.store.FilterDirectory;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.SetOnce;
 import org.apache.lucene.util.ThreadInterruptedException;
@@ -121,6 +122,7 @@ import org.elasticsearch.index.seqno.RetentionLeases;
 import org.elasticsearch.index.seqno.SeqNoStats;
 import org.elasticsearch.index.seqno.SequenceNumbers;
 import org.elasticsearch.index.shard.PrimaryReplicaSyncer.ResyncTask;
+import org.elasticsearch.index.store.RecoveryAwareDirectory;
 import org.elasticsearch.index.store.Store;
 import org.elasticsearch.index.store.StoreStats;
 import org.elasticsearch.index.translog.Translog;
@@ -1276,7 +1278,12 @@ public class IndexShard extends AbstractIndexShardComponent {
         final Optional<SequenceNumbers.CommitInfo> safeCommit;
         final long globalCheckpoint;
         try {
-            final String translogUUID = store.readLastCommittedSegmentsInfo().getUserData().get(Translog.TRANSLOG_UUID_KEY);
+            final Map<String, String> commitUserData = store.readLastCommittedSegmentsInfo().getUserData();
+            final String translogUUID = commitUserData.get(Translog.TRANSLOG_UUID_KEY);
+            if (FilterDirectory.unwrap(store.directory()) instanceof RecoveryAwareDirectory recoveryAwareDirectory) {
+                recoveryAwareDirectory.maybeSeedLocalTranslog(
+                    commitUserData, translogConfig.getTranslogPath(), shardId, getPendingPrimaryTerm());
+            }
             globalCheckpoint = Translog.readGlobalCheckpoint(translogConfig.getTranslogPath(), translogUUID);
             safeCommit = store.findSafeIndexCommit(globalCheckpoint);
         } catch (org.apache.lucene.index.IndexNotFoundException e) {
@@ -1290,7 +1297,10 @@ public class IndexShard extends AbstractIndexShardComponent {
             recoveryState.setStage(RecoveryState.Stage.VERIFY_INDEX);
             recoveryState.setStage(RecoveryState.Stage.TRANSLOG);
             if (safeCommit.isPresent() == false) {
-                assert globalCheckpoint == UNASSIGNED_SEQ_NO :
+                // A RecoveryAwareDirectory-seeded translog starts at NO_OPS_PERFORMED (its own
+                // established "fresh, nothing performed yet" convention), not UNASSIGNED_SEQ_NO -
+                // equally safe to skip local recovery for.
+                assert globalCheckpoint == UNASSIGNED_SEQ_NO || globalCheckpoint == SequenceNumbers.NO_OPS_PERFORMED :
                     "global checkpoint [" + globalCheckpoint + "] [ created version [" + indexSettings.getIndexVersionCreated() + "]";
                 logger.trace("skip local recovery as no safe commit found");
                 return UNASSIGNED_SEQ_NO;
