@@ -226,3 +226,10 @@ Fixes
 - Fixed ``TEXT`` and ``CHARACTER`` comparisons involving supplementary Unicode
   characters to use Unicode code-point order, consistent with Lucene's UTF-8
   ordering.
+
+- Fixed an issue that caused a ``SELECT DISTINCT`` with a ``LIMIT`` on a
+  sub-column of an object column selected from a sub-query to fail with a
+  ``ClassCastException``. e.g::
+
+    SELECT DISTINCT o['a'] FROM (SELECT o FROM tbl) t LIMIT 10;
+
