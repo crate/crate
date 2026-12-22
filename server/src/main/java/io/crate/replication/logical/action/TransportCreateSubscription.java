@@ -171,17 +171,9 @@ public class TransportCreateSubscription extends TransportMasterNodeAction<Creat
     }
 
     private static void checkVersionCompatibility(String tableFqn, Version subscriberMinNodeVersion, Settings settings) {
-        Version publishedTableVersion = settings.getAsVersion(IndexMetadata.SETTING_VERSION_CREATED, null);
-        assert publishedTableVersion != null : "All published tables must have version created setting";
-        if (subscriberMinNodeVersion.beforeMajorMinor(publishedTableVersion)) {
-            throw new IllegalStateException(String.format(
-                Locale.ENGLISH,
-                "One of the published tables has version higher than subscriber's minimal node version." +
-                " Table=%s, Table-Version=%s, Local-Minimal-Version: %s",
-                tableFqn,
-                publishedTableVersion,
-                subscriberMinNodeVersion
-            ));
+        String incompatibility = LogicalReplicationService.checkVersionCompatibility(tableFqn, subscriberMinNodeVersion, settings);
+        if (incompatibility != null) {
+            throw new IllegalStateException(incompatibility);
         }
     }
 
