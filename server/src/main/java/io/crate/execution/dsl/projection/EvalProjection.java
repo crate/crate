@@ -65,11 +65,7 @@ public class EvalProjection extends Projection {
                 casts.add(inputColumn.cast(targetType, CastMode.IMPLICIT));
             }
         }
-        return requiresCasts ? new EvalProjection(casts) : null;
-    }
-
-    public EvalProjection(List<Symbol> outputs) {
-        this(outputs, RowGranularity.CLUSTER);
+        return requiresCasts ? new EvalProjection(casts, RowGranularity.CLUSTER) : null;
     }
 
     public EvalProjection(List<Symbol> outputs, RowGranularity granularity) {

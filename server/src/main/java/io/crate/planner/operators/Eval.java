@@ -41,6 +41,7 @@ import io.crate.expression.symbol.FetchMarker;
 import io.crate.expression.symbol.FetchStub;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;
+import io.crate.metadata.RowGranularity;
 import io.crate.planner.DependencyCarrier;
 import io.crate.planner.ExecutionPlan;
 import io.crate.planner.Merge;
@@ -165,7 +166,7 @@ public final class Eval extends ForwardingLogicalPlan {
             }
         }
         InputColumns.SourceSymbols ctx = new InputColumns.SourceSymbols(Lists.map(source.outputs(), binder));
-        EvalProjection projection = new EvalProjection(InputColumns.create(boundOutputs, ctx));
+        EvalProjection projection = new EvalProjection(InputColumns.create(boundOutputs, ctx), RowGranularity.CLUSTER);
         executionPlan.addProjection(
             projection,
             executionPlan.resultDescription().limit(),

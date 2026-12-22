@@ -36,6 +36,7 @@ import io.crate.Streamer;
 import io.crate.execution.dsl.projection.Projection;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;
+import io.crate.metadata.RowGranularity;
 import io.crate.types.DataType;
 import io.crate.types.DataTypes;
 
@@ -95,6 +96,12 @@ public abstract class AbstractProjectionsPhase implements ExecutionPhase {
     }
 
     public void addProjection(Projection projection) {
+        // Shard and node projections are separated by filtering on the granularity,
+        // so a shard projection added after a node projection would run before it.
+        assert projection.requiredGranularity() != RowGranularity.SHARD
+            || projections.isEmpty()
+            || projections.getLast().requiredGranularity() == RowGranularity.SHARD
+            : "Cannot add SHARD projection " + projection + " after non-SHARD projection " + projections.getLast();
         this.projections.add(projection);
         outputTypes = Symbols.typeView(projection.outputs());
     }
