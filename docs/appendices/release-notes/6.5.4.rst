@@ -218,4 +218,8 @@ Fixes
 
       EXPLAIN SELECT {"" = id} FROM tbl
 
+- Fixed an issue that caused ``ALTER TABLE ... DROP COLUMN`` of an ``OBJECT``
+  column to not be rejected with a proper error message if one of its
+  sub-columns was used in a generated column or a fulltext index. Instead, it
+  could fail with a ``NullPointerException``.
 
