@@ -206,3 +206,8 @@ Fixes
   ``pg_subscription_rel``, all other relations continue to replicate, and the
   skipped tables or partitions are replicated once the subscriber cluster is
   upgraded.
+
+- Fixed an issue that caused partition column values accessed via ``_doc`` to
+  be returned as ``TEXT`` instead of the column's type, e.g. ``_doc['p'] + 1``
+  failed with a ``ClassCastException`` for a partition column ``p`` of type
+  ``INTEGER``.
