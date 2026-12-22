@@ -23,7 +23,6 @@ package io.crate.analyze;
 
 import static io.crate.testing.Asserts.assertThat;
 import static java.util.Collections.singletonList;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
@@ -317,13 +316,22 @@ public class AlterTableDropColumnAnalyzerTest extends CrateDummyClusterServiceUn
         assertThatThrownBy(() -> e.analyze("ALTER TABLE t1 DROP o['oo']['ooa']"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("Cannot drop column `o['oo']['ooa']`. It's used in generated column `b`: (o['oo']['ooa'] + 1)");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t1 DROP o['oo']"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Cannot drop column `o['oo']`. It's used in generated column `b`: (o['oo']['ooa'] + 1)");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t1 DROP o"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Cannot drop column `o`. It's used in generated column `b`: (o['oo']['ooa'] + 1)");
     }
 
     @Test
     public void test_drop_column_used_in_a_named_index() throws Exception {
         e = SQLExecutor.of(clusterService)
             .addTable("CREATE TABLE t1(a text, b text, INDEX ft USING fulltext(a, b))")
-            .addTable("CREATE TABLE t2(a text, b text, INDEX ft USING fulltext(b))");
+            .addTable("CREATE TABLE t2(a text, b text, INDEX ft USING fulltext(b))")
+            .addTable("CREATE TABLE t3(a text, o object AS (oo object AS (b text)), INDEX ft USING fulltext(o['oo']['b']))");
 
         assertThatThrownBy(() -> e.analyze("ALTER TABLE t1 DROP b"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
@@ -332,6 +340,18 @@ public class AlterTableDropColumnAnalyzerTest extends CrateDummyClusterServiceUn
         assertThatThrownBy(() -> e.analyze("ALTER TABLE t2 DROP b"))
             .isExactlyInstanceOf(UnsupportedOperationException.class)
             .hasMessage("Dropping column: b which is part of INDEX: ft is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t3 DROP o['oo']['b']"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o['oo']['b'] which is part of INDEX: ft is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t3 DROP o['oo']"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o['oo'] which is part of INDEX: ft is not allowed");
+
+        assertThatThrownBy(() -> e.analyze("ALTER TABLE t3 DROP o"))
+            .isExactlyInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("Dropping column: o which is part of INDEX: ft is not allowed");
     }
 
     @Test
@@ -360,6 +380,7 @@ public class AlterTableDropColumnAnalyzerTest extends CrateDummyClusterServiceUn
             .hasMessageContaining("Column \"o['oo']['ooa']\" specified more than once");
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     public void test_drop_column_from_old_table_is_not_allowed() throws Exception {
         e = SQLExecutor.of(clusterService)
