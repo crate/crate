@@ -28,7 +28,6 @@ import static io.crate.testing.Asserts.assertSQLError;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.TestingHelpers.printedTable;
 import static io.netty.handler.codec.http.HttpResponseStatus.BAD_REQUEST;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Fail.fail;
 
@@ -1694,6 +1693,33 @@ public class UpdateIntegrationTest extends IntegTestCase {
             "1| 3| true| false",
             "2| 4| true| false",
             "3| 1| false| true"
+        );
+    }
+
+    @Test
+    public void test_update_child_of_object_referenced_by_generated_sub_column_regenerates_it() {
+        execute("""
+            CREATE TABLE tbl (
+                id INTEGER PRIMARY KEY,
+                o OBJECT AS (
+                    n OBJECT AS (a INTEGER, b INTEGER),
+                    k INTEGER GENERATED ALWAYS AS array_length(object_keys(o['n']), 1)
+                )
+            ) WITH (number_of_replicas = 0)
+            """);
+        execute("INSERT INTO tbl (id, o) VALUES (1, {n={a=1}}), (2, {n={a=1}})");
+        execute("REFRESH TABLE tbl");
+
+        execute("UPDATE tbl SET o['n'] = {a=1, b=2} WHERE id = 2");
+        assertThat(response).hasRowCount(1);
+        execute("UPDATE tbl SET o['n']['b'] = 2 WHERE id = 1");
+        assertThat(response).hasRowCount(1);
+        execute("REFRESH TABLE tbl");
+
+        execute("SELECT id, o FROM tbl ORDER BY id");
+        assertThat(response).hasRows(
+            "1| {k=2, n={a=1, b=2}}",
+            "2| {k=2, n={a=1, b=2}}"
         );
     }
 
