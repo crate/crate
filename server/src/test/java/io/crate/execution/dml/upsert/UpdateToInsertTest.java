@@ -467,4 +467,43 @@ public class UpdateToInsertTest extends CrateDummyClusterServiceUnitTest {
         );
         assertThat(item.insertValues()).containsExactly(2, null);
     }
+
+    @Test
+    public void test_update_child_of_object_referenced_by_generated_sub_column_removes_generated_value() throws Exception {
+        SQLExecutor e = SQLExecutor.of(clusterService)
+            .addTable("""
+                create table tbl (
+                    id int,
+                    o object as (
+                        n object as (a int, b int),
+                        k int generated always as array_length(object_keys(o['n']), 1)
+                    )
+                )
+                """);
+        DocTableInfo table = e.resolveTableInfo("tbl");
+        UpdateToInsert updateToInsert = new UpdateToInsert(
+            e.nodeCtx,
+            new CoordinatorTxnCtx(e.getSessionSettings()),
+            table,
+            new String[] { "o.n.b" },
+            null
+        );
+        Map<String, Object> n = new HashMap<>();
+        n.put("a", 1);
+        Map<String, Object> o = new HashMap<>();
+        o.put("n", n);
+        o.put("k", 1);
+        Map<String, Object> source = new HashMap<>();
+        source.put("id", 1);
+        source.put("o", o);
+        Doc doc = doc(UUIDs.randomBase64UUID(), List.of(), source);
+        IndexItem item = updateToInsert.convert(
+            doc,
+            new Symbol[] { Literal.of(2) },
+            new Object[] {}
+        );
+        // the stale value of o['k'] must be removed so that it is re-generated while indexing
+        assertThat(item.insertValues())
+            .containsExactly(1, Map.of("n", Map.of("a", 1, "b", 2)));
+    }
 }

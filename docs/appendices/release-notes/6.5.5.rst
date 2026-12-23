@@ -46,4 +46,16 @@ series.
 Fixes
 =====
 
-None
+- Fixed an issue that caused an ``UPDATE`` of a nested sub-column of an object
+  to fail with a ``Given value ... for generated column ... does not match
+  calculation`` error if a generated sub-column of an object column referenced
+  the parent object of the updated sub-column, e.g.::
+
+      CREATE TABLE tbl (
+        o OBJECT AS (
+          n OBJECT AS (a INTEGER, b INTEGER),
+          k INTEGER GENERATED ALWAYS AS array_length(object_keys(o['n']), 1)
+        )
+      );
+      UPDATE tbl SET o['n']['b'] = 2;
+
