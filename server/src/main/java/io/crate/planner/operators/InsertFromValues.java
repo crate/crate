@@ -309,8 +309,17 @@ public class InsertFromValues implements LogicalPlan {
             if (!failures.isEmpty()) {
                 Throwable mergedFailure = null;
                 for (var cursor : failures.values()) {
+                    if (cursor.value == null) {
+                        // Error details are omitted after BULK_RESPONSE_MAX_ERRORS_PER_SHARD failures per shard.
+                        // Nothing to merge after that.
+                        continue;
+                    }
                     Throwable failure = SQLExceptions.unwrap(cursor.value);
                     if (reportErrorAsRowCount(failure, tableInfo.isPartitioned(), rows.size())) {
+                        continue;
+                    }
+                    if (mergedFailure == failure) {
+                        // Avoid useOrSuppress throwing SELF_SUPPRESSION_MESSAGE
                         continue;
                     }
                     mergedFailure = Exceptions.useOrSuppress(mergedFailure, failure);
