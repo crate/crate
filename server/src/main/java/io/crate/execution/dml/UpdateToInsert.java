@@ -271,6 +271,12 @@ public final class UpdateToInsert {
                                             return true;
                                         }
                                     }
+                                    // a referenced-ref can also be an object, and it can be updated indirectly by an update to its child.
+                                    for (ColumnIdent updateColumn : updateColumns) {
+                                        if (updateColumn.isChildOf(referencedRef.column())) {
+                                            return true;
+                                        }
+                                    }
                                     return false;
                                 })) {
 
