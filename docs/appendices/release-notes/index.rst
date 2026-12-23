@@ -26,6 +26,7 @@ Versions
 .. toctree::
     :maxdepth: 1
 
+    6.5.5
     6.5.4
     6.5.3
     6.5.2
