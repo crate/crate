@@ -100,6 +100,9 @@ Scalar and Aggregation Functions
   :ref:`ends_with(string, suffix) <scalar-ends_with>` scalar function, which
   returns ``true`` if ``string`` ends with ``suffix``.
 
+- Added support for :ref:`Numeric <data-types-numeric>` data type in
+  :ref:`percentile <aggregation-percentile>`.
+
 Performance and Resilience Improvements
 ---------------------------------------
 
