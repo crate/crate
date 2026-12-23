@@ -179,7 +179,7 @@ public class ProjectionBuilder {
             if (numOutputs >= numInputTypes) {
                 return null;
             }
-            return new EvalProjection(InputColumn.mapToInputColumns(strippedInputs));
+            return new EvalProjection(InputColumn.mapToInputColumns(strippedInputs), RowGranularity.CLUSTER);
         }
         return new LimitAndOffsetProjection(limit, offset, strippedInputs);
     }

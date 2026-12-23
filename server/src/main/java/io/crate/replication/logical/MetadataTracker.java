@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.elasticsearch.Version;
 import org.elasticsearch.action.admin.cluster.snapshots.restore.TableOrPartition;
 import org.elasticsearch.action.bulk.BackoffPolicy;
 import org.elasticsearch.action.support.master.AcknowledgedRequest;
@@ -169,15 +170,14 @@ public final class MetadataTracker implements Closeable {
         }
     }
 
-    public boolean stopTracking(String subscriptionName) {
+    public void stopTracking(String subscriptionName) {
         synchronized (this) {
             var copy = new HashSet<>(subscriptionsToTrack);
-            var updated = copy.remove(subscriptionName);
+            copy.remove(subscriptionName);
             if (isActive && copy.isEmpty()) {
                 stop();
             }
             subscriptionsToTrack = copy;
-            return updated;
         }
     }
 
@@ -263,23 +263,31 @@ public final class MetadataTracker implements Closeable {
             var publicationResponse = publicationsState.join();
 
             RestoreDiff restoreDiff = getRestoreDiff(subscription, subscriberState, publicationResponse);
+            CompletableFuture<Boolean> markIncompatible = markIncompatibleRelationsAsFailed(
+                subscriptionName,
+                subscription,
+                restoreDiff.incompatibleRelations
+            );
             if (restoreDiff.isEmpty()) {
-                return CompletableFuture.completedFuture(true);
+                return markIncompatible;
             }
 
             CompletableFuture<Boolean> updateState = restoreDiff.relationsForStateUpdate.isEmpty()
-                ? CompletableFuture.completedFuture(true)
-                : replicationService.updateSubscriptionState(
+                ? markIncompatible
+                : markIncompatible.thenCompose(_ -> replicationService.updateSubscriptionState(
                     subscriptionName,
                     restoreDiff.relationsForStateUpdate,
                     Subscription.State.INITIALIZING,
                     null
-                );
+                ));
 
             return updateState.thenCompose(_ -> replicationService.restore(
                 subscriptionName,
                 subscription.settings(),
-                restoreDiff.toRestore
+                restoreDiff.toRestore,
+                // Keep the FAILED state of relations with partitions that cannot be replicated,
+                // even if some of their other partitions are restored
+                restoreDiff.incompatibleRelations.keySet()
             ));
         }).exceptionallyCompose(err -> {
             var e = SQLExceptions.unwrap(err);
@@ -308,6 +316,44 @@ public final class MetadataTracker implements Closeable {
                     return null;
                 });
         });
+    }
+
+    /**
+     * Marks relations having tables/partitions which cannot be replicated, e.g: to a version incompatibility
+     * as {@link Subscription.State#FAILED}. Replication of all other tables/partitions continues.
+     * Once the subscriber cluster is upgraded, the skipped tables/partitions are picked up and restored
+     * by a following tracking round, which also updates the relation state again.
+     */
+    private CompletableFuture<Boolean> markIncompatibleRelationsAsFailed(String subscriptionName,
+                                                                         Subscription subscription,
+                                                                         Map<RelationName, String> incompatibleRelations) {
+        if (incompatibleRelations.isEmpty()) {
+            return CompletableFuture.completedFuture(true);
+        }
+        CompletableFuture<Boolean> result = CompletableFuture.completedFuture(true);
+        for (var entry : incompatibleRelations.entrySet()) {
+            RelationName relationName = entry.getKey();
+            String reason = entry.getValue();
+            RelationState currentState = subscription.relations().get(relationName);
+            if (currentState != null && currentState.state() == Subscription.State.FAILED) {
+                // Already marked, avoid a cluster state update on every tracking round.
+                // An existing failure reason is never overridden, see Subscription#updateRelationState
+                continue;
+            }
+            LOGGER.warn(
+                "Cannot replicate (some partitions of) relation '{}' for subscription '{}', skipping it: {}",
+                relationName,
+                subscriptionName,
+                reason
+            );
+            result = result.thenCompose(_ -> replicationService.updateSubscriptionState(
+                subscriptionName,
+                Set.of(relationName),
+                Subscription.State.FAILED,
+                reason
+            ));
+        }
+        return result;
     }
 
     private CompletableFuture<Boolean> updateClusterState(String subscriptionName, Response response) {
@@ -460,8 +506,16 @@ public final class MetadataTracker implements Closeable {
             .collect(Collectors.toSet());
     }
 
+    /**
+     * @param toRestore tables or partitions which are missing on the subscriber and must be restored
+     * @param relationsForStateUpdate relations whose state must be set to {@link Subscription.State#INITIALIZING}
+     *                                before restoring
+     * @param incompatibleRelations relations with tables/partitions which cannot be restored, e.g.: because they
+     *                              were created on a higher version than the subscriber's minimal node version.
+     */
     record RestoreDiff(List<TableOrPartition> toRestore,
-                       Set<RelationName> relationsForStateUpdate) {
+                       Set<RelationName> relationsForStateUpdate,
+                       Map<RelationName, String> incompatibleRelations) {
 
         public boolean isEmpty() {
             return toRestore.isEmpty();
@@ -475,6 +529,8 @@ public final class MetadataTracker implements Closeable {
         Map<RelationName, RelationState> subscribedRelations = subscription.relations();
         HashSet<RelationName> relationNamesForStateUpdate = new HashSet<>();
         HashSet<TableOrPartition> toRestore = new HashSet<>();
+        HashMap<RelationName, String> incompatibleRelations = new HashMap<>();
+        Version subscriberMinNodeVersion = subscriberState.nodes().getMinNodeVersion();
         Metadata subscriberMetadata = subscriberState.metadata();
         Metadata publisherMetadata = stateResponse.metadata();
         for (RelationMetadata.Table table : publisherMetadata.relations(RelationMetadata.Table.class)) {
@@ -493,6 +549,17 @@ public final class MetadataTracker implements Closeable {
                 }
                 String indexUUID = subscriberMetadata.getIndex(relationName, indexMetadata.partitionValues(), false, IndexMetadata::getIndexUUID);
                 if (indexUUID == null) {
+                    // A table/partition can be created on the publisher after the subscription was created,
+                    // e.g. a new partition after the publisher cluster got upgraded to a newer version.
+                    String incompatibility = LogicalReplicationService.checkVersionCompatibility(
+                        relationName.fqn(),
+                        subscriberMinNodeVersion,
+                        indexMetadata.getSettings()
+                    );
+                    if (incompatibility != null) {
+                        incompatibleRelations.putIfAbsent(relationName, incompatibility);
+                        continue;
+                    }
                     String partitionIdent = PartitionName.encodeIdent(indexMetadata.partitionValues());
                     toRestore.add(new TableOrPartition(relationName, partitionIdent));
                     relationNamesForStateUpdate.add(relationName);
@@ -501,15 +568,26 @@ public final class MetadataTracker implements Closeable {
             if (table.indexUUIDs().isEmpty() && table.partitionedBy().isEmpty() == false) {
                 // If the table is partitioned, we need to restore the table itself
                 if (subscriberMetadata.getRelation(relationName) == null) {
-                    toRestore.add(new TableOrPartition(relationName, null));
-                    relationNamesForStateUpdate.add(relationName);
+                    String incompatibility = LogicalReplicationService.checkVersionCompatibility(
+                        relationName.fqn(),
+                        subscriberMinNodeVersion,
+                        table.settings()
+                    );
+                    if (incompatibility != null) {
+                        incompatibleRelations.putIfAbsent(relationName, incompatibility);
+                    } else {
+                        toRestore.add(new TableOrPartition(relationName, null));
+                        relationNamesForStateUpdate.add(relationName);
+                    }
                 }
             }
         }
+        // Do not override the FAILED state of incompatible relations with INITIALIZING
+        relationNamesForStateUpdate.removeAll(incompatibleRelations.keySet());
         if (toRestore.isEmpty()) {
             relationNamesForStateUpdate.clear();
         }
-        return new RestoreDiff(toRestore.stream().toList(), relationNamesForStateUpdate);
+        return new RestoreDiff(toRestore.stream().toList(), relationNamesForStateUpdate, incompatibleRelations);
     }
 
     private ClusterState processDroppedTablesOrPartitions(String subscriptionName,

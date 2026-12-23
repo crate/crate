@@ -87,10 +87,12 @@ public abstract class StoredRowLookup implements StoredRow {
     }
 
     protected Map<String, Object> injectPartitionValues(Map<String, Object> input) {
-        List<ColumnIdent> partitionedBy = table.partitionedBy();
-        for (int i = 0; i < partitionedBy.size(); i++) {
-            ColumnIdent columnIdent = partitionedBy.get(i);
-            Maps.mergeInto(input, columnIdent.name(), columnIdent.path(), partitionValues.get(i));
+        List<Reference> partitionedByColumns = table.partitionedByColumns();
+        for (int i = 0; i < partitionedByColumns.size(); i++) {
+            Reference ref = partitionedByColumns.get(i);
+            ColumnIdent columnIdent = ref.column();
+            Object value = ref.valueType().implicitCast(partitionValues.get(i));
+            Maps.mergeInto(input, columnIdent.name(), columnIdent.path(), value);
         }
         return input;
     }
