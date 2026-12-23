@@ -133,7 +133,7 @@ public class ScalarsAndRefsToTrueTest extends ESTestCase {
     @Test
     public void testNot_NullAndSubstr() {
         Symbol symbol = convertFromSQL("not (null and substr(table_name, 1, 1) = '1')");
-        assertThat(symbol).isLiteral(null);
+        assertThat(symbol).isLiteral(true);
     }
 
     @Test
