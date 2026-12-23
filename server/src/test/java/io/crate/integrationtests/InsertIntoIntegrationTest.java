@@ -24,6 +24,7 @@ package io.crate.integrationtests;
 import static com.carrotsearch.randomizedtesting.RandomizedTest.$;
 import static com.carrotsearch.randomizedtesting.RandomizedTest.$$;
 import static com.carrotsearch.randomizedtesting.RandomizedTest.randomAsciiLettersOfLength;
+import static io.crate.execution.engine.indexing.ShardingUpsertExecutor.BULK_RESPONSE_MAX_ERRORS_PER_SHARD;
 import static io.crate.protocols.postgres.PGErrorStatus.INTERNAL_ERROR;
 import static io.crate.protocols.postgres.PGErrorStatus.UNIQUE_VIOLATION;
 import static io.crate.testing.Asserts.assertSQLError;
@@ -38,6 +39,8 @@ import static org.assertj.core.data.Offset.offset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.test.IntegTestCase;
@@ -2917,6 +2920,26 @@ public class InsertIntoIntegrationTest extends IntegTestCase {
             // ignore
         }
         execute("SELECT count(*) FROM sys.jobs WHERE stmt like 'INSERT%'");
+        assertThat(response).hasRows("0");
+    }
+
+    @Test
+    public void test_insert_from_values_with_more_item_failures_than_reported_per_shard_completes() {
+        execute("CREATE TABLE doc.t (id INT PRIMARY KEY) CLUSTERED INTO 1 SHARDS WITH (number_of_replicas = 0)");
+        String values = IntStream.rangeClosed(0, BULK_RESPONSE_MAX_ERRORS_PER_SHARD)
+            .mapToObj(i -> "(" + i + ")")
+            .collect(Collectors.joining(", "));
+        execute("INSERT INTO doc.t (id) VALUES " + values);
+        assertThat(response).hasRowCount(BULK_RESPONSE_MAX_ERRORS_PER_SHARD + 1);
+        execute("REFRESH TABLE doc.t");
+
+        // All rows fail with a duplicate key error;
+        // We need BULK_RESPONSE_MAX_ERRORS_PER_SHARD + 1 errors
+        // to get at least one CompressedResult.faiure with NULL
+        execute("INSERT INTO doc.t (id) VALUES " + values);
+        assertThat(response).hasRowCount(0);
+
+        execute("SELECT count(*) FROM sys.jobs WHERE stmt LIKE 'INSERT INTO doc.t %'");
         assertThat(response).hasRows("0");
     }
 
