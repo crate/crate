@@ -21,13 +21,37 @@
 
 package io.crate.types;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
 import java.util.UUID;
+
+import org.junit.Test;
 
 public class UUIDTypeTest extends DataTypeTestCase<UUID> {
 
     @Override
     protected DataDef<UUID> getDataDef() {
         return DataDef.fromType(UUIDType.INSTANCE);
+    }
+
+    @Test
+    public void test_compare_orders_by_unsigned_bytes() throws Exception {
+        List<UUID> ordered = List.of(
+            UUID.fromString("00000000-0000-0000-0000-000000000000"),
+            UUID.fromString("00000000-0000-0000-7fff-ffffffffffff"),
+            UUID.fromString("00000000-0000-0000-8000-000000000000"),
+            UUID.fromString("7fffffff-ffff-ffff-ffff-ffffffffffff"),
+            UUID.fromString("80000000-0000-0000-0000-000000000000"),
+            UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff")
+        );
+        for (int i = 0; i < ordered.size(); i++) {
+            for (int j = 0; j < ordered.size(); j++) {
+                assertThat(Integer.signum(UUIDType.INSTANCE.compare(ordered.get(i), ordered.get(j))))
+                    .as("compare(%s, %s)", ordered.get(i), ordered.get(j))
+                    .isEqualTo(Integer.compare(i, j));
+            }
+        }
     }
 }
 

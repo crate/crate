@@ -225,8 +225,7 @@ public final class CmpByAggregation extends AggregationFunction<CmpByAggregation
         Object cmpVal = args[1].value();
 
         if (cmpVal instanceof Comparable comparable) {
-            Comparable<Object> currentValue = state.cmpValue;
-            if (currentValue == null || comparable.compareTo(currentValue) == cmpResult) {
+            if (state.cmpValue == null || hasPrecedence(comparable, state.cmpValue)) {
                 state.cmpValue = comparable;
                 state.resultValue = args[0].value();
             }
@@ -235,6 +234,10 @@ public final class CmpByAggregation extends AggregationFunction<CmpByAggregation
                 "Cannot use `" + signature.getName().displayName() + "` on values of type " + boundSignature.argTypes().get(1).getName());
         }
         return state;
+    }
+
+    private boolean hasPrecedence(Object newValue, Object stateValue) {
+        return Integer.signum(partialType.compareValues(newValue, stateValue)) == cmpResult;
     }
 
     @Override
@@ -247,7 +250,7 @@ public final class CmpByAggregation extends AggregationFunction<CmpByAggregation
         if (state2.cmpValue == null) {
             return state1;
         }
-        if (state2.cmpValue.compareTo(state1.cmpValue) == cmpResult) {
+        if (hasPrecedence(state2.cmpValue, state1.cmpValue)) {
             return state2;
         } else {
             return state1;

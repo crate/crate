@@ -56,7 +56,8 @@ public class CmpOperatorTest extends ScalarTestCase {
         assertEvaluateNull("null <= 'abc'");
         assertEvaluateNull("null <= null");
         assertNormalize("uuid <= 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isFunction("op_<="));
-        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid <= 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(false));
+        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid <= 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(true));
+        assertNormalize("'00000000-0000-0000-7fff-ffffffffffff'::uuid <= '80000000-0000-0000-0000-000000000000'::uuid", isLiteral(true));
     }
 
     @Test
@@ -80,7 +81,8 @@ public class CmpOperatorTest extends ScalarTestCase {
         assertEvaluateNull("null < name", Literal.of("foo"));
         assertEvaluateNull("null < null");
         assertNormalize("uuid < 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isFunction("op_<"));
-        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid < 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(false));
+        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid < 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(true));
+        assertNormalize("'00000000-0000-0000-7fff-ffffffffffff'::uuid < '80000000-0000-0000-0000-000000000000'::uuid", isLiteral(true));
     }
 
     @Test
@@ -101,7 +103,8 @@ public class CmpOperatorTest extends ScalarTestCase {
         assertEvaluateNull("null >= 'abc'");
         assertEvaluateNull("null >= null");
         assertNormalize("uuid >= 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isFunction("op_>="));
-        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid >= 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(true));
+        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid >= 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(false));
+        assertNormalize("'00000000-0000-0000-7fff-ffffffffffff'::uuid >= '80000000-0000-0000-0000-000000000000'::uuid", isLiteral(false));
     }
 
     @Test
@@ -119,7 +122,8 @@ public class CmpOperatorTest extends ScalarTestCase {
         assertEvaluateNull("name > null", Literal.of("foo"));
         assertEvaluateNull("null > null");
         assertNormalize("uuid > 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isFunction("op_>"));
-        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid > 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(true));
+        assertNormalize("'6907e963-6446-4903-a239-5c2dae350f72'::uuid > 'a5857231-05f3-4257-b59a-fd5eb2681dac'::uuid", isLiteral(false));
+        assertNormalize("'00000000-0000-0000-7fff-ffffffffffff'::uuid > '80000000-0000-0000-0000-000000000000'::uuid", isLiteral(false));
     }
 
     @Test
