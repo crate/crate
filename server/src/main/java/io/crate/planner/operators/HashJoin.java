@@ -101,7 +101,8 @@ public class HashJoin extends AbstractJoinPlan {
             executor, plannerContext, sourceHints, projectionBuilder, NO_LIMIT, 0, null, null, params, subQueryResults);
 
         SubQueryAndParamBinder paramBinder = new SubQueryAndParamBinder(params, subQueryResults);
-        var hashSymbols = createHashSymbols(lhs.relationNames(), rhs.relationNames(), joinCondition);
+        Symbol boundJoinCondition = paramBinder.apply(joinCondition);
+        var hashSymbols = createHashSymbols(lhs.relationNames(), rhs.relationNames(), boundJoinCondition);
 
         var lhsHashSymbols = hashSymbols.lhsHashSymbols();
         var rhsHashSymbols = hashSymbols.rhsHashSymbols();
@@ -169,7 +170,7 @@ public class HashJoin extends AbstractJoinPlan {
             leftOutputs.size(),
             rightOutputs.size(),
             joinExecutionNodes,
-            InputColumns.create(paramBinder.apply(joinCondition), joinOutputs),
+            InputColumns.create(boundJoinCondition, joinOutputs),
             InputColumns.create(lhsHashSymbols, new InputColumns.SourceSymbols(leftOutputs)),
             InputColumns.create(rhsHashSymbols, new InputColumns.SourceSymbols(rightOutputs)),
             Symbols.typeView(leftOutputs),
