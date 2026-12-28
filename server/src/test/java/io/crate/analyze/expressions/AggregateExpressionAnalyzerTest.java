@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.Before;
 import org.junit.Test;
 
+import io.crate.execution.engine.aggregation.impl.CountAggregation;
 import io.crate.expression.symbol.Function;
 import io.crate.expression.symbol.SelectSymbol;
 import io.crate.metadata.SimpleReference;
@@ -76,6 +77,16 @@ public class AggregateExpressionAnalyzerTest extends CrateDummyClusterServiceUni
 
         var function = (Function) symbol;
         assertThat(function.filter()).isLiteral(true);
+    }
+
+    @Test
+    public void test_filter_is_preserved_when_count_on_literal_is_normalized_to_count_star() {
+        var symbol = e.asSymbol("count(1) filter (where t.x > 1)");
+        assertThat(symbol).isExactlyInstanceOf(Function.class);
+
+        var function = (Function) symbol;
+        assertThat(function.signature()).isEqualTo(CountAggregation.COUNT_STAR_SIGNATURE);
+        assertThat(function.filter()).isFunction("op_>", isReference("x"), isLiteral(1));
     }
 
     @Test
