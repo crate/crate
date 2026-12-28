@@ -131,7 +131,9 @@ public final class RewriteDistinctAggToGroupBy implements Rule<HashAggregate> {
     }
 
     private static boolean matches(HashAggregate agg) {
-        return agg.aggregates().stream()
+        // Aggregates are empty if all outputs got pruned
+        return agg.aggregates().isEmpty() == false &&
+        agg.aggregates().stream()
             .allMatch(fn ->
                 fn.distinct() &&
                     hasNoFilter(fn) &&
