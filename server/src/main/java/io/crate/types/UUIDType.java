@@ -22,7 +22,7 @@
 package io.crate.types;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
@@ -251,19 +251,20 @@ public class UUIDType extends DataType<UUID> implements FixedWidthType, Streamer
             if (!isIndexed) {
                 return null;
             }
-            Collections.sort(nonNullValues);
+            // PointInSetQuery requires the values in the order of their encoded bytes,
+            // which is different to the order of the UUIDs due to the little endian encoding.
+            List<BytesRef> encodedValues = new ArrayList<>(nonNullValues.size());
+            for (UUID value : nonNullValues) {
+                encodedValues.add(new BytesRef(encode(value)));
+            }
+            encodedValues.sort(null);
             PointInSetQuery.Stream stream = new PointInSetQuery.Stream() {
 
                 int idx = 0;
 
                 @Override
                 public BytesRef next() {
-                    if (idx == nonNullValues.size()) {
-                        return null;
-                    }
-                    UUID value = nonNullValues.get(idx);
-                    idx++;
-                    return new BytesRef(encode(value));
+                    return idx == encodedValues.size() ? null : encodedValues.get(idx++);
                 }
             };
             return new PointInSetQuery(field, 1, STORAGE_BYTE_SIZE, stream) {

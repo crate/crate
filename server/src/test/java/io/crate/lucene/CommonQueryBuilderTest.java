@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.apache.lucene.document.ShapeField;
@@ -1137,6 +1138,27 @@ public class CommonQueryBuilderTest extends LuceneQueryBuilderTest {
                 continue;
             }
             assert_any_is_value_order_independent(type);
+        }
+    }
+
+    @Test
+    public void test_any_on_uuid_uses_index() throws Exception {
+        QueryTester.Builder builder = new QueryTester.Builder(
+            THREAD_POOL,
+            clusterService,
+            Version.CURRENT,
+            "create table tbl (x uuid)");
+        // The order of the UUIDs is the opposite of the order of their encoded bytes
+        UUID val1 = UUID.fromString("00000000-0000-0001-0000-000000000000");
+        UUID val2 = UUID.fromString("00000000-0000-0100-0000-000000000000");
+        UUID val3 = UUID.fromString("80000000-0000-0000-0000-000000000000");
+        builder.indexValues("x", val1, val2, val3);
+        try (QueryTester tester = builder.build()) {
+            assertThat(tester.toQuery("x = any([?, ?])", val1, val2)).isInstanceOf(PointInSetQuery.class);
+            assertThat(tester.runQuery("x", "x = any([?, ?])", val1, val2))
+                .containsExactlyInAnyOrder(val1, val2);
+            assertThat(tester.runQuery("x", "x = any([?, ?])", val2, val1))
+                .containsExactlyInAnyOrder(val1, val2);
         }
     }
 
