@@ -107,3 +107,6 @@ Fixes
         SELECT 1 FROM t, u WHERE t.id = u.id + v.id
       );
 
+
+- Fixed an issue that could cause queries with a ``LIMIT`` clause to get stuck
+  if a shard was relocated during the query.
