@@ -76,3 +76,6 @@ Fixes
 - Fixed an issue that could cause the :ref:`max_by <aggregation-max_by>` and
   :ref:`min_by <aggregation-min_by>` aggregations to return a wrong result if
   the search field was of type ``TEXT`` or ``IP``.
+
+- Fixed an issue that caused ``= ANY (...)`` and ``IN (...)`` expressions on
+  columns of type ``UUID`` to evaluate each row instead of using the index.
