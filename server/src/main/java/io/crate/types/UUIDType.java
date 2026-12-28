@@ -123,7 +123,10 @@ public class UUIDType extends DataType<UUID> implements FixedWidthType, Streamer
 
     @Override
     public int compare(UUID o1, UUID o2) {
-        return o1.compareTo(o2);
+        int cmp = Long.compareUnsigned(o1.getMostSignificantBits(), o2.getMostSignificantBits());
+        return cmp == 0
+            ? Long.compareUnsigned(o1.getLeastSignificantBits(), o2.getLeastSignificantBits())
+            : cmp;
     }
 
     @Override

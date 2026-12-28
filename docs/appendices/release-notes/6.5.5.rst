@@ -64,3 +64,15 @@ Fixes
   wasn't recovered yet. Clients relying on the endpoint to detect if a node is
   ready could run queries too early and get incomplete results, e.g. missing
   users in ``sys.users``.
+
+- Fixed an issue that caused the comparison operators ``<``, ``<=``, ``>`` and
+  ``>=``, as well as ``ORDER BY``, ``min``, ``max``, ``min_by`` and ``max_by``,
+  to use a wrong order for values of type ``UUID`` if the most significant bit
+  of the first or second half was set.
+  E.g. ``80000000-0000-0000-0000-000000000000`` was treated as
+  smaller than ``00000000-0000-0000-0000-000000000000``. ``UUID`` values are now
+  ordered by their unsigned byte values, matching the behavior of PostgreSQL.
+
+- Fixed an issue that could cause the :ref:`max_by <aggregation-max_by>` and
+  :ref:`min_by <aggregation-min_by>` aggregations to return a wrong result if
+  the search field was of type ``TEXT`` or ``IP``.

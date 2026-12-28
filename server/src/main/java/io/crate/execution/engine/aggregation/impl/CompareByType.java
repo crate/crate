@@ -55,7 +55,14 @@ public class CompareByType extends DataType<CompareBy> implements Streamer<Compa
 
     @Override
     public int compare(CompareBy o1, CompareBy o2) {
-        return o1.cmpValue.compareTo(o2.cmpValue);
+        return compareValues(o1.cmpValue, o2.cmpValue);
+    }
+
+    /// Compares two search values using the ordering of their [DataType].
+    /// It can differ from the natural order of the Java value, e.g. for UUID, IP or TEXT.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    int compareValues(Object val1, Object val2) {
+        return ((DataType) cmpType).compare(val1, val2);
     }
 
     @Override
