@@ -59,3 +59,8 @@ Fixes
       );
       UPDATE tbl SET o['n']['b'] = 2;
 
+- Fixed a regression introduced in :ref:`version_6.2.0` that caused the ``/``
+  HTTP endpoint to return ``200`` instead of ``503`` while the cluster state
+  wasn't recovered yet. Clients relying on the endpoint to detect if a node is
+  ready could run queries too early and get incomplete results, e.g. missing
+  users in ``sys.users``.

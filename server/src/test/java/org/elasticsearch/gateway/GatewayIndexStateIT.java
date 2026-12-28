@@ -23,13 +23,16 @@ import static io.crate.protocols.postgres.PGErrorStatus.INTERNAL_ERROR;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.SQLTransportExecutor.REQUEST_TIMEOUT;
 import static io.netty.handler.codec.http.HttpResponseStatus.INTERNAL_SERVER_ERROR;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.elasticsearch.indices.ShardLimitValidator.SETTING_CLUSTER_MAX_SHARDS_PER_NODE;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,11 +61,13 @@ import org.elasticsearch.cluster.routing.UnassignedInfo;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.transport.BoundTransportAddress;
 import org.elasticsearch.env.NodeEnvironment;
+import org.elasticsearch.http.HttpServerTransport;
 import org.elasticsearch.node.Node;
 import org.elasticsearch.test.IntegTestCase;
 import org.elasticsearch.test.IntegTestCase.ClusterScope;
 import org.elasticsearch.test.IntegTestCase.Scope;
 import org.elasticsearch.test.TestCluster.RestartCallback;
+import org.elasticsearch.threadpool.ThreadPool;
 import org.junit.Test;
 
 import io.crate.common.unit.TimeValue;
@@ -80,6 +85,40 @@ public class GatewayIndexStateIT extends IntegTestCase {
     protected boolean addMockInternalEngine() {
         // testRecoverBrokenIndexMetadata replies on the flushing on shutdown behavior which can be randomly disabled in MockInternalEngine.
         return false;
+    }
+
+    @Override
+    protected boolean addMockHttpTransport() {
+        // test_root_endpoint_returns_503_until_state_is_recovered sends HTTP requests
+        return false;
+    }
+
+    @Test
+    public void test_root_endpoint_returns_503_until_state_is_recovered() throws Exception {
+        Settings settings = Settings.builder()
+            .put(GatewayService.RECOVER_AFTER_DATA_NODES_SETTING.getKey(), 2)
+            .build();
+
+        // Has an elected master, but recovery is blocked until a second data node joins
+        String node = cluster().startNode(settings);
+        ClusterState state = clusterService().state();
+        assertThat(state.nodes().getMasterNodeId()).isNotNull();
+        assertThat(state.blocks().hasGlobalBlock(GatewayService.STATE_NOT_RECOVERED_BLOCK)).isTrue();
+
+        InetSocketAddress address = cluster().getInstance(HttpServerTransport.class, node)
+            .boundAddress().publishAddress().address();
+        HttpRequest request = HttpRequest.newBuilder(
+            URI.create("http://" + address.getHostName() + ":" + address.getPort() + "/")).build();
+
+        try (HttpClient client = HttpClient.newBuilder()
+                .executor(cluster().getInstance(ThreadPool.class, node).generic())
+                .build()) {
+            assertThat(client.send(request, BodyHandlers.ofString()).statusCode()).isEqualTo(503);
+
+            cluster().startNode(settings);
+            assertBusy(() ->
+                assertThat(client.send(request, BodyHandlers.ofString()).statusCode()).isEqualTo(200));
+        }
     }
 
     @Test
