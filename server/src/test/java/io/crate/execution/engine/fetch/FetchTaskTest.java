@@ -45,6 +45,8 @@ import org.elasticsearch.Version;
 import org.elasticsearch.cluster.metadata.IndexMetadata;
 import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.index.shard.ShardId;
+import org.elasticsearch.index.shard.ShardNotFoundException;
 import org.elasticsearch.indices.IndicesService;
 import org.junit.Test;
 
@@ -137,5 +139,37 @@ public class FetchTaskTest extends CrateDummyClusterServiceUnitTest {
 
         assertThat(context.searcher(1)).isNotNull();
         assertThat(context.searcher(2)).isNotNull();
+    }
+
+    @Test
+    public void test_fetch_task_completes_exceptionally_if_refresh_readers_fails_asynchronously() throws Exception {
+        CompletableFuture<Void> refreshed = new CompletableFuture<>();
+        SharedShardContexts sharedShardContexts = new SharedShardContexts(mock(IndicesService.class), (_, searcher) -> searcher) {
+            @Override
+            public CompletableFuture<Void> maybeRefreshReaders(Metadata metadata,
+                                                               Map<String, IntIndexedContainer> shardsByIndex,
+                                                               Map<String, Integer> bases,
+                                                               Map<String, RelationName> index2Table) {
+                return refreshed;
+            }
+        };
+        Routing routing = new Routing(Map.of("dummy", Map.of("i1", IntArrayList.from(1))));
+        FetchTask fetchTask = new FetchTask(
+            UUID.randomUUID(),
+            new FetchPhase(1, null, new TreeMap<>(), new HashMap<>(), List.of()),
+            0,
+            "dummy",
+            sharedShardContexts,
+            clusterService.state().metadata(),
+            _ -> null,
+            List.of(routing),
+            Version.CURRENT);
+
+        fetchTask.start();
+        assertThat(fetchTask.completionFuture()).isNotDone();
+
+        var failure = new ShardNotFoundException(new ShardId("i1", "i1", 1));
+        refreshed.completeExceptionally(failure);
+        assertThat(fetchTask.completionFuture()).isCompletedExceptionally();
     }
 }

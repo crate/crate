@@ -53,6 +53,7 @@ import io.crate.common.annotations.GuardedBy;
 import io.crate.common.collections.BorrowedItem;
 import io.crate.common.collections.RefCountedItem;
 import io.crate.common.exceptions.Exceptions;
+import io.crate.exceptions.SQLExceptions;
 import io.crate.execution.dsl.phases.FetchPhase;
 import io.crate.execution.jobs.SharedShardContext;
 import io.crate.execution.jobs.SharedShardContexts;
@@ -270,7 +271,11 @@ public class FetchTask implements Task {
                         setupSearchers(index2TableIdent);
                     }
                 }
-                return null;
+                return (Void) null;
+            }).whenComplete((_, err) -> {
+                if (err != null) {
+                    result.completeExceptionally(SQLExceptions.unwrap(err));
+                }
             });
         }
     }
