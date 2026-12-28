@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.Test;
 
@@ -33,7 +34,9 @@ import io.crate.metadata.FunctionType;
 import io.crate.metadata.functions.Signature;
 import io.crate.metadata.functions.Signature.Feature;
 import io.crate.operation.aggregation.AggregationTestCase;
+import io.crate.types.DataType;
 import io.crate.types.DataTypes;
+import io.crate.types.UUIDType;
 
 public class CmpByAggregationTest extends AggregationTestCase {
 
@@ -201,5 +204,38 @@ public class CmpByAggregationTest extends AggregationTestCase {
             List.of()
         );
         assertThat(result).isEqualTo("c");
+    }
+
+    @Test
+    public void test_cmp_by_uses_ordering_of_search_field_type() throws Exception {
+        // UUIDs are ordered by unsigned bytes, UUID.compareTo is signed
+        assertCmpBy(
+            UUIDType.INSTANCE,
+            UUID.fromString("00000000-0000-0000-7fff-ffffffffffff"),
+            UUID.fromString("80000000-0000-0000-0000-000000000000")
+        );
+        // String.compareTo can return values other than -1, 0 and 1
+        assertCmpBy(DataTypes.STRING, "a", "c");
+        assertCmpBy(DataTypes.IP, "9.0.0.0", "10.0.0.0");
+    }
+
+    private void assertCmpBy(DataType<?> searchType, Object smaller, Object larger) throws Exception {
+        for (String func : List.of("max_by", "min_by")) {
+            Signature signature = Signature.builder(func, FunctionType.AGGREGATE)
+                    .argumentTypes(DataTypes.STRING.getTypeSignature(),
+                            searchType.getTypeSignature())
+                    .returnType(DataTypes.STRING.getTypeSignature())
+                    .features(Feature.DETERMINISTIC)
+                    .build();
+            Object[] smallerRow = new Object[] { "smaller", smaller };
+            Object[] largerRow = new Object[] { "larger", larger };
+            String expected = func.equals("max_by") ? "larger" : "smaller";
+            assertThat(executeAggregation(signature, new Object[][] { smallerRow, largerRow }, List.of()))
+                .as("%s on %s", func, searchType)
+                .isEqualTo(expected);
+            assertThat(executeAggregation(signature, new Object[][] { largerRow, smallerRow }, List.of()))
+                .as("%s on %s", func, searchType)
+                .isEqualTo(expected);
+        }
     }
 }
