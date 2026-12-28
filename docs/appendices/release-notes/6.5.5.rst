@@ -89,3 +89,9 @@ Fixes
       SELECT * FROM cte
       WHERE x IN (SELECT b.x FROM cte AS a FULL JOIN cte AS b ON TRUE);
 
+
+- Fixed an issue that caused the ``FILTER`` clause of ``COUNT(<literal>)``
+  aggregations to be ignored, leading to wrong results, e.g.::
+
+      SELECT COUNT(1) FILTER (WHERE a > b) FROM tbl;
+

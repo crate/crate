@@ -515,6 +515,13 @@ public class PushDownTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
+    public void test_count_on_literal_aggregate_filter_is_pushed_down() {
+        var plan = plan("SELECT COUNT(1) FILTER (WHERE x > 1) FROM t1");
+        var expectedPlan = "Count[doc.t1 | (x > 1)]";
+        assertThat(plan).isEqualTo(expectedPlan);
+    }
+
+    @Test
     public void test_count_start_aggregate_filter_on_aliased_table_is_pushed_down() {
         String stmt = "SELECT COUNT(*) FILTER (WHERE x > 1) FROM t1 as t";
         var plan = plan(stmt);

@@ -162,6 +162,18 @@ public class WindowAggTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
+    public void test_window_agg_count_on_literal_preserves_filter() {
+        var plan = plan("SELECT x, COUNT(1) FILTER (WHERE y > 1) OVER() FROM t1");
+        var expectedPlan =
+            """
+            Eval[x, count(*) FILTER (WHERE (y > 1)) OVER ()]
+              └ WindowAgg[(y > 1), x] | [count(*) FILTER (WHERE (y > 1)) OVER ()]
+                └ Collect[doc.t1 | [(y > 1), x] | true]
+            """;
+        assertThat(plan).isEqualTo(expectedPlan);
+    }
+
+    @Test
     public void test_window_agg_is_removed_if_unused_in_upper_select() {
         var plan = plan("SELECT x FROM (SELECT x, ROW_NUMBER() OVER (PARTITION BY y) FROM t1) t");
         var expectedPlan =

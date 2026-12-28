@@ -156,7 +156,7 @@ public class CountAggregation extends AggregationFunction<MutableLong, Long> {
                 if (input.value() == null) {
                     return function;
                 } else {
-                    return new Function(COUNT_STAR_SIGNATURE, List.of(), DataTypes.LONG);
+                    return new Function(COUNT_STAR_SIGNATURE, List.of(), DataTypes.LONG, function.filter());
                 }
             }
         }
