@@ -95,3 +95,15 @@ Fixes
 
       SELECT COUNT(1) FILTER (WHERE a > b) FROM tbl;
 
+- Fixed a regression introduced in :ref:`version_5.6.0` that caused joins
+  executed as a hash join to fail with a ``Can't handle Symbol`` error if an
+  operand of an equality between two tables combined a column with a scalar
+  subquery, a parameter placeholder or, within a correlated subquery, a column
+  of the outer query, e.g.::
+
+      SELECT * FROM t, u WHERE t.id = u.id + (SELECT 1);
+      SELECT * FROM t, u WHERE t.id = u.id + ?;
+      SELECT * FROM v WHERE EXISTS (
+        SELECT 1 FROM t, u WHERE t.id = u.id + v.id
+      );
+
