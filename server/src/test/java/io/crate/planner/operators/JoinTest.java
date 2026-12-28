@@ -28,6 +28,7 @@ import static io.crate.analyze.TableDefinitions.USER_TABLE_IDENT;
 import static io.crate.testing.Asserts.assertList;
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.Asserts.isInputColumn;
+import static io.crate.testing.Asserts.isSQL;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
@@ -35,6 +36,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.elasticsearch.common.settings.Settings;
 import org.junit.Before;
@@ -43,9 +45,13 @@ import org.junit.Test;
 import io.crate.analyze.JoinRelation;
 import io.crate.analyze.QueriedSelectRelation;
 import io.crate.data.Row;
+import io.crate.data.Row1;
 import io.crate.execution.dsl.phases.HashJoinPhase;
 import io.crate.execution.dsl.phases.NestedLoopPhase;
+import io.crate.execution.dsl.projection.EvalProjection;
 import io.crate.execution.dsl.projection.builder.ProjectionBuilder;
+import io.crate.expression.symbol.Function;
+import io.crate.expression.symbol.SelectSymbol;
 import io.crate.fdw.ForeignDataWrappers;
 import io.crate.metadata.Reference;
 import io.crate.metadata.RelationName;
@@ -2135,5 +2141,64 @@ public class JoinTest extends CrateDummyClusterServiceUnitTest {
         );
         // Must not fail with an IndexOutOfBoundsException when building the execution plan
         e.plan(stmt);
+    }
+
+    // https://github.com/crate/crate/issues/20965
+    @Test
+    public void test_subquery_in_hash_join_condition_is_bound_in_hash_symbols() {
+        assertHashSymbolsAreBound("SELECT t1.x, t2.y FROM t1, t2 WHERE t1.x = t2.y + (SELECT 1)", Row.EMPTY);
+    }
+
+    // https://github.com/crate/crate/issues/20965
+    @Test
+    public void test_parameter_in_hash_join_condition_is_bound_in_hash_symbols() {
+        assertHashSymbolsAreBound("SELECT t1.x, t2.y FROM t1 JOIN t2 ON t1.x = t2.y + ?", new Row1(1));
+    }
+
+    // https://github.com/crate/crate/issues/20961
+    @Test
+    public void test_outer_column_in_hash_join_condition_is_bound_in_hash_symbols() {
+        QueriedSelectRelation outerRelation = e.analyze(
+            "SELECT z FROM t3 WHERE EXISTS (SELECT t1.x, t2.y FROM t1, t2 WHERE t1.x = t2.y + t3.z)");
+        SelectSymbol subQuery = (SelectSymbol) ((Function) outerRelation.where()).arguments().getFirst();
+        assertThat(subQuery.isCorrelated()).isTrue();
+
+        // Same as in CorrelatedJoinProjector: The outer row is bound before the plan of the subquery is built
+        SubQueryResults subQueryResults = SubQueryResults.EMPTY.forCorrelation(subQuery, outerRelation.outputs());
+        subQueryResults.bindOuterColumnInputRow(new Row1(1));
+
+        LogicalPlan plan = buildLogicalPlan((QueriedSelectRelation) subQuery.relation());
+        assertHashSymbolsAreBound(plan, Row.EMPTY, subQueryResults);
+    }
+
+    /**
+     * Expects a hash-join between t1.x and `t2.y + placeholder`, where the placeholder's value is 1
+     */
+    private void assertHashSymbolsAreBound(String stmt, Row params) {
+        // No RootRelationBoundary on top, it would wrap the distributed join in a Merge
+        LogicalPlan plan = buildLogicalPlan(e.analyze(stmt));
+        SubQueryResults subQueryResults = new SubQueryResults(
+            plan.dependencies().values().stream().collect(Collectors.toMap(s -> s, _ -> 1)));
+        assertHashSymbolsAreBound(plan, params, subQueryResults);
+    }
+
+    private void assertHashSymbolsAreBound(LogicalPlan plan, Row params, SubQueryResults subQueryResults) {
+        // Non-distributed: The hash symbols are evaluated by the join
+        Join join = (Join) plan.build(
+            mock(DependencyCarrier.class), e.getPlannerContext(), Set.of(PlanHint.AVOID_DISTRIBUTED_JOIN),
+            projectionBuilder, -1, 0, null, null, params, subQueryResults);
+        assertThat(join.joinPhase()).isExactlyInstanceOf(HashJoinPhase.class);
+        HashJoinPhase joinPhase = (HashJoinPhase) join.joinPhase();
+        assertThat(joinPhase.leftJoinConditionInputs()).satisfiesExactly(isSQL("INPUT(0)"));
+        assertThat(joinPhase.rightJoinConditionInputs()).satisfiesExactly(isSQL("(INPUT(0) + 1)"));
+
+        // Distributed: The hash symbol is evaluated on the source, before the rows are distributed
+        join = (Join) plan.build(
+            mock(DependencyCarrier.class), e.getPlannerContext(), Set.of(),
+            projectionBuilder, -1, 0, null, null, params, subQueryResults);
+        var rightPhase = ((Collect) join.right()).collectPhase();
+        assertThat(rightPhase.distributionInfo().distributionType()).isEqualTo(DistributionType.MODULO);
+        assertThat(rightPhase.projections().getLast()).isExactlyInstanceOf(EvalProjection.class);
+        assertThat(rightPhase.projections().getLast().outputs().getLast()).isSQL("(INPUT(0) + 1)");
     }
 }
