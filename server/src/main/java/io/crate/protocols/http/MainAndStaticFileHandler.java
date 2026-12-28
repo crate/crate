@@ -207,7 +207,8 @@ public class MainAndStaticFileHandler extends SimpleChannelInboundHandler<FullHt
                                                                    @Nullable String nodeName) {
         ClusterBlocks blocks = response.getState().blocks();
         var httpStatus = (blocks.hasGlobalBlockWithStatus(HttpErrorStatus.SERVICE_UNAVAILABLE)
-             || blocks.hasGlobalBlockWithStatus(HttpErrorStatus.MASTER_NOT_DISCOVERED))
+            || blocks.hasGlobalBlockWithStatus(HttpErrorStatus.MASTER_NOT_DISCOVERED)
+            || blocks.hasGlobalBlockWithStatus(HttpErrorStatus.STATE_NOT_RECOVERED))
             ? HttpResponseStatus.SERVICE_UNAVAILABLE
             : HttpResponseStatus.OK;
         try {
