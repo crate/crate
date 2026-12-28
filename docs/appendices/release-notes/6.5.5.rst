@@ -79,3 +79,13 @@ Fixes
 
 - Fixed an issue that caused ``= ANY (...)`` and ``IN (...)`` expressions on
   columns of type ``UUID`` to evaluate each row instead of using the index.
+
+- Fixed a regression introduced in :ref:`version_6.5.0` that caused queries with
+  a sub-query containing a global aggregation, whose result isn't used, to fail
+  with a ``Cannot invoke "LogicalPlan.outputs()" because "source" is null``
+  error, e.g.::
+
+      WITH cte (x) AS (SELECT min(1))
+      SELECT * FROM cte
+      WHERE x IN (SELECT b.x FROM cte AS a FULL JOIN cte AS b ON TRUE);
+

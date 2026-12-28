@@ -359,4 +359,15 @@ public class RewriteDistinctAggToGroupByTest extends CrateDummyClusterServiceUni
 
         assertNotMatched(hashAgg);
     }
+
+    @Test
+    public void test_cannot_apply_if_all_aggregates_are_pruned() {
+        var countFn = (Function) e.asSymbol("count(distinct a)");
+        var hashAgg = new HashAggregate(collectA, List.of(countFn));
+        var pruned = hashAgg.pruneOutputsExcept(List.of());
+
+        assertThat(pruned).isInstanceOf(HashAggregate.class);
+        assertThat(pruned.outputs()).isEmpty();
+        assertNotMatched(pruned);
+    }
 }
