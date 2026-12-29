@@ -147,8 +147,22 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
                 fromSeqNo,
                 indexShard.getMaxSeqNoOfUpdatesOrDeletes(),
                 seqNoStats.getGlobalCheckpoint(),
-                indexService.getMetadata().getVersion()
+                getTableVersion(shardId)
             );
+        }
+
+        /**
+         * @return table version or 0 if table not found.
+         * We use 0 instead of -1 because the version is streamed (historically) as a VLong.
+         * It's safe to apply operation without waiting:
+         *  - For a new table with version = 0, schema hasn't changed since creation, so there is nothing to wait for.
+         *  - If table is not found (e.g. dropped concurrently), there is no version to wait for.
+         *
+         * See {@link ReplayChangesAction.TransportAction#isSchemaOutdated}
+         */
+        private long getTableVersion(ShardId shardId) {
+            RelationMetadata relation = clusterService.state().metadata().getRelation(shardId.getIndexUUID());
+            return relation instanceof RelationMetadata.Table table ? table.tableVersion() : 0;
         }
 
         @Override
@@ -201,13 +215,12 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
                                 if (e instanceof TimeoutException) {
                                     LOGGER.trace("Waiting for advanced globalCheckpoint timed out", e);
                                     var latestSeqNoStats = indexShard.seqNoStats();
-                                    var indexService = indicesService.indexServiceSafe(shardId.getIndex());
                                     var response = new Response(
                                         List.of(),
                                         request.fromSeqNo(),
                                         indexShard.getMaxSeqNoOfUpdatesOrDeletes(),
                                         latestSeqNoStats.getGlobalCheckpoint(),
-                                        indexService.getMetadata().getVersion()
+                                        getTableVersion(shardId)
                                     );
                                     listener.onResponse(response);
                                 } else {
@@ -292,18 +305,18 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
         private final long fromSeqNo;
         private final long maxSeqNoOfUpdatesOrDeletes;
         private final long lastSyncedGlobalCheckpoint;
-        private final long version;
+        private final long tableVersion;
 
         public Response(List<Translog.Operation> changes,
                         long fromSeqNo,
                         long maxSeqNoOfUpdatesOrDeletes,
                         long lastSyncedGlobalCheckpoint,
-                        long version) {
+                        long tableVersion) {
             this.changes = changes;
             this.fromSeqNo = fromSeqNo;
             this.maxSeqNoOfUpdatesOrDeletes = maxSeqNoOfUpdatesOrDeletes;
             this.lastSyncedGlobalCheckpoint = lastSyncedGlobalCheckpoint;
-            this.version = version;
+            this.tableVersion = tableVersion;
         }
 
         public Response(StreamInput in) throws IOException {
@@ -311,7 +324,8 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
             fromSeqNo = in.readVLong();
             maxSeqNoOfUpdatesOrDeletes = in.readLong();
             lastSyncedGlobalCheckpoint = in.readLong();
-            version = in.readVLong();
+            long version = in.readVLong();
+            tableVersion = in.getVersion().after(Version.V_6_5_4) ? version : 0;
         }
 
         @Override
@@ -320,7 +334,7 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
             out.writeVLong(fromSeqNo);
             out.writeLong(maxSeqNoOfUpdatesOrDeletes);
             out.writeLong(lastSyncedGlobalCheckpoint);
-            out.writeVLong(version);
+            out.writeVLong(tableVersion);
         }
 
         public List<Translog.Operation> changes() {
@@ -339,8 +353,8 @@ public class ShardChangesAction extends ActionType<ShardChangesAction.Response> 
             return lastSyncedGlobalCheckpoint;
         }
 
-        public long version() {
-            return version;
+        public long tableVersion() {
+            return tableVersion;
         }
     }
 }
