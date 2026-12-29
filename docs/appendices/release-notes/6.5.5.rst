@@ -138,3 +138,8 @@ Fixes
       SELECT DISTINCT (1 IN (SELECT i FROM tbl)) OFFSET 1;
       SELECT DISTINCT i + ? FROM (SELECT i, j FROM tbl) t LIMIT 1;
 
+- Fixed an issue that caused the :ref:`chr <scalar-chr>` scalar function to
+  return a wrong character for code points greater than ``65535``, e.g.::
+
+      SELECT chr(128512);
+
