@@ -36,7 +36,9 @@ import org.junit.Test;
 
 import io.crate.analyze.TableDefinitions;
 import io.crate.execution.dsl.projection.EvalProjection;
+import io.crate.execution.dsl.projection.GroupProjection;
 import io.crate.execution.dsl.projection.LimitAndOffsetProjection;
+import io.crate.execution.dsl.projection.OrderedLimitAndOffsetProjection;
 import io.crate.expression.symbol.Symbols;
 import io.crate.fdw.ForeignDataWrappers;
 import io.crate.metadata.RelationName;
@@ -99,6 +101,36 @@ public class UnionPlannerTest extends CrateDummyClusterServiceUnitTest {
             .satisfiesExactly(p -> assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class));
         assertThat(unionExecutionPlan.left()).isExactlyInstanceOf(Collect.class);
         assertThat(unionExecutionPlan.right()).isExactlyInstanceOf(Collect.class);
+    }
+
+    @Test
+    public void test_union_with_order_by_and_offset_without_limit_does_not_limit_sources() {
+        UnionExecutionPlan plan = e.plan(
+            """
+            SELECT other_id FROM users GROUP BY other_id
+            UNION ALL
+            SELECT other_id FROM users GROUP BY other_id
+            ORDER BY other_id
+            OFFSET 1
+            """
+        );
+        for (ExecutionPlan source : List.of(plan.left(), plan.right())) {
+            assertThat(source).isExactlyInstanceOf(Merge.class);
+            assertThat(((Merge) source).mergePhase().projections()).satisfiesExactly(
+                p -> assertThat(p).isExactlyInstanceOf(GroupProjection.class),
+                p -> {
+                    assertThat(p).isExactlyInstanceOf(OrderedLimitAndOffsetProjection.class);
+                    assertThat(((OrderedLimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                }
+            );
+        }
+        assertThat(plan.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class);
+                assertThat(((LimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                assertThat(((LimitAndOffsetProjection) p).offset()).isEqualTo(1);
+            }
+        );
     }
 
     @Test
