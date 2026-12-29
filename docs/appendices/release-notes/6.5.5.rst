@@ -143,3 +143,9 @@ Fixes
 
       SELECT chr(128512);
 
+- Fixed an issue that caused views to lose the column policy and the inner types
+  of an ``OBJECT`` type used in a cast, leading to ``undefined`` types and
+  wrong ordering when querying the view. Affected views must be re-created,
+  e.g.::
+
+      CREATE VIEW v AS SELECT CAST(o AS OBJECT AS (k INTEGER))['k'] AS k FROM tbl;
