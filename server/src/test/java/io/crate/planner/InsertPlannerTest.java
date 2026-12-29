@@ -278,13 +278,18 @@ public class InsertPlannerTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
-    public void testInsertFromSubQueryWithOffsetDoesTableWriteOnCollect() {
+    public void testInsertFromSubQueryWithOffsetAppliesOffsetOnHandler() {
         QueryThenFetch qtf = e.plan("insert into users (id, name) (select id, name from users offset 10)");
         Merge merge = (Merge) qtf.subPlan();
-        // We can ignore the offset since SQL semantics don't promise a deterministic order without explicit order by clause
+        // Which rows are skipped is not deterministic without explicit order by clause, but the number of rows is
         Collect collect = (Collect) merge.subPlan();
         assertThat(collect.collectPhase().projections()).isEmpty();
         assertThat(merge.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class);
+                assertThat(((LimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                assertThat(((LimitAndOffsetProjection) p).offset()).isEqualTo(10);
+            },
             p -> assertThat(p).isExactlyInstanceOf(FetchProjection.class),
             p -> assertThat(p).isExactlyInstanceOf(ColumnIndexWriterProjection.class)
         );
