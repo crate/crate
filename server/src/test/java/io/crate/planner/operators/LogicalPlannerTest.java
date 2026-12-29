@@ -339,7 +339,7 @@ public class LogicalPlannerTest extends CrateDummyClusterServiceUnitTest {
             INNER JOIN t2 ON t1.x = t2.y
             ORDER BY t1.x
             LIMIT 10
-             """);
+            """);
         assertThat(plan).isEqualTo(
             """
             Fetch[x, a, y]
@@ -857,9 +857,7 @@ public class LogicalPlannerTest extends CrateDummyClusterServiceUnitTest {
         );
     }
 
-    /**
-     * Tracks a bug https://github.com/crate/crate/issues/17016
-     */
+    // Tracks a bug https://github.com/crate/crate/issues/17016
     @Test
     public void test_can_create_execution_plan_from_correlated_join_with_reordered_hash_join() {
         // Provoke re-ordering by making a table on the right side bigger.
@@ -1028,9 +1026,7 @@ public class LogicalPlannerTest extends CrateDummyClusterServiceUnitTest {
             );
     }
 
-    /**
-     * Related to https://github.com/crate/crate/issues/20120
-     */
+    // Relates to https://github.com/crate/crate/issues/20120
     @Test
     public void test_correlated_subquery_in_select_with_group_by_applied_after_group_by() throws Exception {
         LogicalPlan plan = sqlExecutor.logicalPlan("""
@@ -1297,5 +1293,44 @@ public class LogicalPlannerTest extends CrateDummyClusterServiceUnitTest {
             "LimitDistinct[10;5 | [id1, name]]",
             "  └ Collect[doc.composite_pk | [id1, name] | true]"
         );
+    }
+
+    @Test
+    public void test_global_aggregate_is_preserved_if_expression_could_be_folded_to_literal() {
+        assertThat(plan("SELECT sum(x) = NULL FROM t1")).isEqualTo(
+            """
+            Eval[(sum(x) = NULL)]
+              └ HashAggregate[sum(x)]
+                └ Collect[doc.t1 | [x] | true]
+            """);
+        assertThat(plan("SELECT sum(x) > 0 AND false FROM t1")).isEqualTo(
+            """
+            Eval[((sum(x) > 0) AND false)]
+              └ HashAggregate[sum(x)]
+                └ Collect[doc.t1 | [x] | true]
+            """);
+        assertThat(plan("SELECT sum(x) > 0 OR true FROM t1")).isEqualTo(
+            """
+            Eval[((sum(x) > 0) OR true)]
+              └ HashAggregate[sum(x)]
+                └ Collect[doc.t1 | [x] | true]
+            """);
+    }
+
+    @Test
+    public void test_expressions_without_global_aggregate_are_folded_to_literal() {
+        assertThat(plan("SELECT x = NULL FROM t1")).isEqualTo(
+            "Collect[doc.t1 | [NULL] | true]");
+    }
+
+    @Test
+    public void test_aggregate_used_as_window_function_is_folded_to_literal() {
+        // Window functions return one row per input row, folding them doesn't change the number of rows
+        assertThat(plan("SELECT sum(x) OVER () = NULL FROM t1")).isEqualTo(
+            "Collect[doc.t1 | [NULL] | true]");
+        assertThat(plan("SELECT sum(x) OVER () > 0 AND false FROM t1")).isEqualTo(
+            "Collect[doc.t1 | [false] | true]");
+        assertThat(plan("SELECT sum(x) OVER () > 0 OR true FROM t1")).isEqualTo(
+            "Collect[doc.t1 | [true] | true]");
     }
 }

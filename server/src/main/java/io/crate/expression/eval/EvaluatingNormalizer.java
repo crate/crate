@@ -46,6 +46,7 @@ import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;
 import io.crate.expression.symbol.WindowFunction;
 import io.crate.metadata.FunctionImplementation;
+import io.crate.metadata.FunctionType;
 import io.crate.metadata.NodeContext;
 import io.crate.metadata.Reference;
 import io.crate.metadata.RowGranularity;
@@ -205,7 +206,20 @@ public class EvaluatingNormalizer {
             function = processAndMaybeCopy(function, context);
             FunctionImplementation implementation = nodeCtx.functions().getQualified(function);
             assert implementation != null : "Function implementation not found using full qualified lookup: " + function;
-            return implementation.normalizeSymbol(function, context, nodeCtx);
+            Symbol normalized = implementation.normalizeSymbol(function, context, nodeCtx);
+            // Folding the last aggregate would turn a global aggregation into a plain select.
+            if (normalized != function && containsAggregate(function) && !containsAggregate(normalized)) {
+                return function;
+            }
+            return normalized;
+        }
+
+        private static boolean containsAggregate(Symbol symbol) {
+            // Aggregates used as window functions, e.g. `sum(x) OVER ()`, return one row per input row.
+            // Folding them doesn't change the number of rows, so they don't have to be preserved.
+            return symbol.any(s -> s instanceof Function fn
+                && !(fn instanceof WindowFunction)
+                && fn.signature().getType() == FunctionType.AGGREGATE);
         }
 
         @Override
