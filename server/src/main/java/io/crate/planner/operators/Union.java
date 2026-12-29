@@ -91,14 +91,16 @@ public class Union implements LogicalPlan {
               + "otherwise it streams columns which are not part of its outputs. Got "
               + "lhs=" + lhs.outputs() + ", rhs=" + rhs.outputs() + ", outputs=" + outputs;
 
-        Integer childPageSizeHint = limit != LimitAndOffset.NO_LIMIT
-            ? limitAndOffset(limit, offset)
+        // The offset can only be applied after the merge. Sources must provide up to limit + offset rows
+        int childLimit = limitAndOffset(limit, offset);
+        Integer childPageSizeHint = childLimit != LimitAndOffset.NO_LIMIT
+            ? childLimit
             : null;
 
         ExecutionPlan left = lhs.build(
-            executor, plannerContext, hints, projectionBuilder, limit + offset, LimitAndOffset.NO_OFFSET, null, childPageSizeHint, params, subQueryResults);
+            executor, plannerContext, hints, projectionBuilder, childLimit, LimitAndOffset.NO_OFFSET, null, childPageSizeHint, params, subQueryResults);
         ExecutionPlan right = rhs.build(
-            executor, plannerContext, hints, projectionBuilder, limit + offset, LimitAndOffset.NO_OFFSET, null, childPageSizeHint, params, subQueryResults);
+            executor, plannerContext, hints, projectionBuilder, childLimit, LimitAndOffset.NO_OFFSET, null, childPageSizeHint, params, subQueryResults);
 
         addCastsForIncompatibleObjects(lhs, left);
         addCastsForIncompatibleObjects(rhs, right);
