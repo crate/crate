@@ -67,4 +67,14 @@ public class ChrFunctionTest extends ScalarTestCase {
     public void test_chr_positive_number() throws Exception {
         assertEvaluate("chr(65)", "A");
     }
+
+    @Test
+    public void test_chr_supports_supplementary_characters() throws Exception {
+        assertEvaluate("chr(65535)", "\uFFFF");
+        assertEvaluate("chr(65536)", "\uD800\uDC00");
+        assertEvaluate("chr(65601)", "\uD800\uDC41");
+        assertEvaluate("chr(128512)", "\uD83D\uDE00");
+        assertEvaluate("chr(1114111)", "\uDBFF\uDFFF");
+        assertEvaluate("ascii(chr(65536))", 65536);
+    }
 }
