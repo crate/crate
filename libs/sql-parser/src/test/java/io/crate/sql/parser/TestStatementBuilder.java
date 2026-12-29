@@ -186,6 +186,18 @@ public class TestStatementBuilder {
     }
 
     @Test
+    public void test_format_replaces_parameters_in_nested_column_constraints() {
+        Statement statement = SqlParser.createStatement(
+            "SELECT CAST(o AS OBJECT AS (a INT DEFAULT ?, b AS (1 + ?), c INT CHECK (c > ?)))");
+        List<Expression> parameters = List.of(new IntegerLiteral(10), new IntegerLiteral(20), new IntegerLiteral(30));
+        String formatted = SqlFormatter.formatSql(statement, parameters);
+        assertThat(formatted)
+            .contains("DEFAULT 10", "1 + 20", "> 30")
+            .doesNotContain("$");
+        assertThat(SqlFormatter.formatSql(SqlParser.createStatement(formatted))).isEqualTo(formatted);
+    }
+
+    @Test
     public void test_declare() {
         printStatement("DECLARE c1 CURSOR FOR select 1");
         printStatement("DECLARE c1 BINARY CURSOR FOR select 1");
@@ -1675,6 +1687,13 @@ public class TestStatementBuilder {
         printStatement("select cast('2' as integer) from foo");
         // try cast
         printStatement("select try_cast(y as integer) from foo");
+
+        printStatement("select cast(o as object as (k integer))['k'] from foo");
+        printStatement("select try_cast(o as object(strict) as (k integer, s varchar(10))) from foo");
+        printStatement("select o::object(ignored) from foo");
+        printStatement("select o::object(dynamic) as (n object(ignored) as (\"Some.Col\" text, \"select\" int)) from foo");
+        printStatement("select cast(o as array(object(strict) as (k integer))) from foo");
+        printStatement("select cast(o as object as (a as (1 + 1), b int not null, c int default 1, d int check (d > 0))) from foo");
     }
 
     @Test

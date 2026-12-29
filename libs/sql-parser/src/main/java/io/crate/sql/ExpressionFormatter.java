@@ -48,6 +48,7 @@ import io.crate.sql.tree.BitwiseExpression;
 import io.crate.sql.tree.BooleanLiteral;
 import io.crate.sql.tree.Cast;
 import io.crate.sql.tree.CollectionColumnType;
+import io.crate.sql.tree.ColumnDefinition;
 import io.crate.sql.tree.ColumnType;
 import io.crate.sql.tree.ComparisonExpression;
 import io.crate.sql.tree.CurrentTime;
@@ -722,7 +723,30 @@ public final class ExpressionFormatter {
 
         @Override
         public String visitObjectColumnType(ObjectColumnType<?> node, @Nullable List<Expression> parameters) {
-            return node.name();
+            var builder = new StringBuilder(node.name());
+            node.columnPolicy().ifPresent(policy -> builder.append("(").append(policy.name()).append(")"));
+            if (!node.nestedColumns().isEmpty()) {
+                builder
+                    .append(" AS (")
+                    .append(node.nestedColumns().stream()
+                        .map(column -> column.accept(this, parameters))
+                        .collect(COMMA_JOINER))
+                    .append(")");
+            }
+            return builder.toString();
+        }
+
+        @Override
+        public String visitColumnDefinition(ColumnDefinition<?> node, @Nullable List<Expression> parameters) {
+            var builder = new StringBuilder(formatIdentifier(node.ident()));
+            ColumnType<?> type = node.type();
+            if (type != null) {
+                builder.append(" ").append(type.accept(this, parameters));
+            }
+            for (var constraint : node.constraints()) {
+                builder.append(" ").append(SqlFormatter.formatSqlInline(constraint, parameters));
+            }
+            return builder.toString();
         }
 
         private String formatBinaryExpression(String operator,
