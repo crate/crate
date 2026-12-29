@@ -167,7 +167,11 @@ public final class SqlFormatter {
      * Format the SQL without any newlines or indentation (inline), useful for error messages.
      */
     public static String formatSqlInline(Node root) {
-        return formatSql(root, null, "", 0);
+        return formatSqlInline(root, null);
+    }
+
+    static String formatSqlInline(Node root, @Nullable List<Expression> parameters) {
+        return formatSql(root, parameters, "", 0);
     }
 
     public static String formatSql(Node root, @Nullable List<Expression> parameters) {
@@ -1237,7 +1241,11 @@ public final class SqlFormatter {
 
         @Override
         public Void visitCheckColumnConstraint(CheckColumnConstraint<?> node, Integer indent) {
-            visitCheckConstraint(node.name(), node.expressionStr());
+            // expressionStr is rendered by the parser and still contains the parameter placeholders
+            String expressionStr = parameters == null
+                ? node.expressionStr()
+                : formatStandaloneExpression((Expression) node.expression(), parameters);
+            visitCheckConstraint(node.name(), expressionStr);
             return null;
         }
 
