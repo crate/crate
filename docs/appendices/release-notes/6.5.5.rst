@@ -118,3 +118,6 @@ Fixes
 
 - Fixed an issue that caused queries with an ``OFFSET`` but without ``LIMIT`` to
   ignore the ``OFFSET`` or to miss rows if executed on multiple nodes.
+
+- Fixed an issue that could cause ``UNION ALL`` queries with an ``OFFSET`` but
+  without ``LIMIT`` to miss rows if a source of the union is ordered.
