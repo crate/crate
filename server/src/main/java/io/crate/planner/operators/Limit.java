@@ -136,6 +136,16 @@ public class Limit extends ForwardingLogicalPlan {
             executionPlan = Merge.ensureOnHandler(executionPlan, plannerContext);
             resultDescription = executionPlan.resultDescription();
         }
+        if (limit == NO_LIMIT
+            && !ExecutionPhases.executesOnHandler(plannerContext.handlerNode(), resultDescription.nodeIds())) {
+            // Without limit there is nothing to pre-limit on the individual nodes,
+            // and the offset must be applied exactly once, on the merged result.
+            if (resultDescription.hasRemainingLimitOrOffset()) {
+                return executionPlan;
+            }
+            executionPlan = Merge.ensureOnHandler(executionPlan, plannerContext);
+            resultDescription = executionPlan.resultDescription();
+        }
         if (ExecutionPhases.executesOnHandler(plannerContext.handlerNode(), resultDescription.nodeIds())) {
             executionPlan.addProjection(
                 new LimitAndOffsetProjection(limit, offset, sourceTypes), LimitAndOffset.NO_LIMIT, 0, resultDescription.orderBy());

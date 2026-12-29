@@ -1861,6 +1861,41 @@ public class SelectPlannerTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
+    public void test_offset_without_limit_on_distributed_group_by_is_applied_once_on_handler() throws Exception {
+        var e = SQLExecutor.builder(clusterService)
+            .setNumNodes(2)
+            .build()
+            .addTable(TableDefinitions.USER_TABLE_DEFINITION);
+
+        Merge handlerMerge = e.plan("select name from users group by name offset 1");
+        assertThat(handlerMerge.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class);
+                assertThat(((LimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                assertThat(((LimitAndOffsetProjection) p).offset()).isEqualTo(1);
+            }
+        );
+        Merge distributedMerge = (Merge) handlerMerge.subPlan();
+        assertThat(distributedMerge.mergePhase().projections()).satisfiesExactly(
+            p -> assertThat(p).isExactlyInstanceOf(GroupProjection.class)
+        );
+
+        handlerMerge = e.plan("select other_id from users group by other_id order by other_id offset 1");
+        assertThat(handlerMerge.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class);
+                assertThat(((LimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                assertThat(((LimitAndOffsetProjection) p).offset()).isEqualTo(1);
+            }
+        );
+        distributedMerge = (Merge) handlerMerge.subPlan();
+        assertThat(distributedMerge.mergePhase().projections()).satisfiesExactly(
+            p -> assertThat(p).isExactlyInstanceOf(GroupProjection.class),
+            p -> assertThat(p).isExactlyInstanceOf(OrderedLimitAndOffsetProjection.class)
+        );
+    }
+
+    @Test
     public void test_limit_distinct_has_bound_checks() throws Exception {
         var e = SQLExecutor.of(clusterService);
         String stmt1 = "select distinct mountain from sys.summits limit 4294967298";
