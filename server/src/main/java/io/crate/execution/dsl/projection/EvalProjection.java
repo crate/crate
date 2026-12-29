@@ -34,6 +34,7 @@ import io.crate.common.collections.Lists;
 import io.crate.common.collections.MapBuilder;
 import io.crate.expression.scalar.cast.CastMode;
 import io.crate.expression.symbol.InputColumn;
+import io.crate.expression.symbol.ParameterSymbol;
 import io.crate.expression.symbol.SelectSymbol;
 import io.crate.expression.symbol.Symbol;
 import io.crate.expression.symbol.Symbols;
@@ -70,8 +71,8 @@ public class EvalProjection extends Projection {
 
     public EvalProjection(List<Symbol> outputs, RowGranularity granularity) {
         assert outputs.stream().noneMatch(
-            s -> s.any(Symbol.IS_COLUMN.or(x -> x instanceof SelectSymbol)))
-            : "EvalProjection doesn't support Field, Reference or SelectSymbol symbols, got: " + outputs;
+            s -> s.any(Symbol.IS_COLUMN.or(x -> x instanceof SelectSymbol || x instanceof ParameterSymbol)))
+            : "EvalProjection doesn't support Field, Reference, SelectSymbol or ParameterSymbol symbols, got: " + outputs;
         this.outputs = outputs;
         this.granularity = granularity;
     }
