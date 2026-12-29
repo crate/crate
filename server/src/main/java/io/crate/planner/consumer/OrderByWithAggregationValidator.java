@@ -83,8 +83,12 @@ public class OrderByWithAggregationValidator {
                 case AGGREGATE:
                     if (context.aggregateFunctionVisited == null) {
                         context.aggregateFunctionVisited = symbol;
-                        for (Symbol arg : symbol.arguments()) {
-                            arg.accept(this, context);
+                        try {
+                            for (Symbol arg : symbol.arguments()) {
+                                arg.accept(this, context);
+                            }
+                        } finally {
+                            context.aggregateFunctionVisited = null;
                         }
                         break;
                     } else {
@@ -107,32 +111,29 @@ public class OrderByWithAggregationValidator {
 
         @Override
         public Void visitReference(Reference ref, ValidatorContext context) {
-            if (context.aggregateFunctionVisited == null) {
-                return ensureOutputsContainColumn(ref, context);
-            } else {
-                // References which are not part of the output columns are allowed when inside
-                // an aggregation function like `select x from tbl group by x order by count(y)`
-                return null;
-            }
+            return validateColumn(ref, context);
         }
 
         @Override
         public Void visitField(ScopedSymbol field, ValidatorContext context) {
-            return ensureOutputsContainColumn(field, context);
+            return validateColumn(field, context);
         }
 
-        private static Void ensureOutputsContainColumn(Symbol symbol, ValidatorContext context) {
+        private static Void validateColumn(Symbol symbol, ValidatorContext context) {
+            // Columns inside an aggregate do not need to appear in the output columns.
+            if (context.aggregateFunctionVisited != null) {
+                return null;
+            }
             if (context.outputSymbols.contains(symbol)) {
                 return null;
-            } else {
-                for (Symbol outputSymbol : context.outputSymbols) {
-                    if (outputSymbol instanceof AliasSymbol aliasSymbol && aliasSymbol.symbol().equals(symbol)) {
-                        return null;
-                    }
-                }
-                String template = context.isDistinct ? INVALID_FIELD_IN_DISTINCT_TEMPLATE : INVALID_FIELD_TEMPLATE;
-                throw new UnsupportedOperationException(Symbols.format(template, symbol));
             }
+            for (Symbol outputSymbol : context.outputSymbols) {
+                if (outputSymbol instanceof AliasSymbol aliasSymbol && aliasSymbol.symbol().equals(symbol)) {
+                    return null;
+                }
+            }
+            String template = context.isDistinct ? INVALID_FIELD_IN_DISTINCT_TEMPLATE : INVALID_FIELD_TEMPLATE;
+            throw new UnsupportedOperationException(Symbols.format(template, symbol));
         }
 
         @Override
