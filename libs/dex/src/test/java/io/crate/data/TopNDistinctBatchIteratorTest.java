@@ -52,6 +52,15 @@ class TopNDistinctBatchIteratorTest {
     }
 
     @Test
+    void test_topN_distinct_bi_outputs_all_distinct_items_without_limit() throws Throwable {
+        var source = InMemoryBatchIterator.of(List.of(1, 1, 1, 2, 3), null, false);
+        var topNDistinct = new TopNDistinctBatchIterator<>(source, -1, x -> x);
+
+        List<Integer> integers = topNDistinct.toList().get(5, TimeUnit.SECONDS);
+        assertThat(integers).containsExactly(1, 2, 3);
+    }
+
+    @Test
     void test_topN_distinct_fulfills_bi_contracts() throws Throwable {
         var tester = BatchIteratorTester.forRows(() -> {
             var source = InMemoryBatchIterator.of(

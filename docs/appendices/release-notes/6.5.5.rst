@@ -121,3 +121,11 @@ Fixes
 
 - Fixed an issue that could cause ``UNION ALL`` queries with an ``OFFSET`` but
   without ``LIMIT`` to miss rows if a source of the union is ordered.
+
+- Fixed an issue that caused ``SELECT DISTINCT`` or ``GROUP BY`` queries with an
+  ``OFFSET`` but without ``LIMIT`` to return no rows. The fix in
+  :ref:`version_6.5.4` only covered queries with a single key of type ``TEXT``.
+
+- Fixed an issue that caused ``SELECT DISTINCT`` or ``GROUP BY`` queries with a
+  ``LIMIT`` or ``OFFSET`` set to ``NULL`` to fail with an error instead of
+  applying no limit or offset.

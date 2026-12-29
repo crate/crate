@@ -49,7 +49,6 @@ import io.crate.planner.DependencyCarrier;
 import io.crate.planner.ExecutionPlan;
 import io.crate.planner.Merge;
 import io.crate.planner.PlannerContext;
-import io.crate.types.DataTypes;
 
 public final class LimitDistinct extends ForwardingLogicalPlan {
 
@@ -88,6 +87,28 @@ public final class LimitDistinct extends ForwardingLogicalPlan {
                                @Nullable Integer pageSizeHint,
                                Row params,
                                SubQueryResults subQueryResults) {
+        int limit = Limit.toInt(
+            evaluate(
+                plannerContext.transactionContext(),
+                plannerContext.nodeContext(),
+                this.limit,
+                params,
+                subQueryResults
+            ),
+            LimitAndOffset.NO_LIMIT
+        );
+        int offset = Limit.toInt(
+            evaluate(
+                plannerContext.transactionContext(),
+                plannerContext.nodeContext(),
+                this.offset,
+                params,
+                subQueryResults
+            ),
+            LimitAndOffset.NO_OFFSET
+        );
+        // Stays NO_LIMIT if there is no limit, all distinct rows are returned in that case
+        int limitAndOffset = Limit.limitAndOffset(limit, offset);
         var executionPlan = source.build(
             executor,
             plannerContext,
@@ -111,28 +132,10 @@ public final class LimitDistinct extends ForwardingLogicalPlan {
             );
             executionPlan.addProjection(evalProjection);
         }
-        int limit = DataTypes.INTEGER.sanitizeValue(
-            evaluate(
-                plannerContext.transactionContext(),
-                plannerContext.nodeContext(),
-                this.limit,
-                params,
-                subQueryResults
-            )
-        );
-        int offset = DataTypes.INTEGER.sanitizeValue(
-            evaluate(
-                plannerContext.transactionContext(),
-                plannerContext.nodeContext(),
-                this.offset,
-                params,
-                subQueryResults
-            )
-        );
         var inputColOutputs = InputColumn.mapToInputColumns(outputs);
         executionPlan.addProjection(
             new LimitDistinctProjection(
-                limit + offset,
+                limitAndOffset,
                 inputColOutputs,
                 granularity
             )
@@ -144,7 +147,7 @@ public final class LimitDistinct extends ForwardingLogicalPlan {
                 executionPlan = Merge.ensureOnHandler(executionPlan, plannerContext);
             }
             LimitDistinctProjection limitDistinct = new LimitDistinctProjection(
-                limit + offset,
+                limitAndOffset,
                 inputColOutputs,
                 RowGranularity.CLUSTER
             );
