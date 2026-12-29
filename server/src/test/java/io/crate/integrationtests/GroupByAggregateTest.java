@@ -99,6 +99,26 @@ public class GroupByAggregateTest extends IntegTestCase {
     }
 
     @Test
+    public void test_aggregate_argument_with_table_alias_is_not_selected() {
+        execute("create table t0 (i int) with (number_of_replicas = 0)");
+        execute("insert into t0 (i) values (1), (2)");
+        execute("refresh table t0");
+
+        execute("select (sum(q0.i) + 0) as g0 from t0 as q0 order by coalesce(sum(q0.i), 0)");
+        assertThat(response).hasRows("3");
+    }
+
+    @Test
+    public void test_order_by_expression_with_multiple_aggregates() {
+        execute("create table t0 (category text, i int) with (number_of_replicas = 0)");
+        execute("insert into t0 (category, i) values ('a', 1), ('a', 2), ('b', 4)");
+        execute("refresh table t0");
+
+        execute("select category from t0 group by category order by sum(i) + max(i)");
+        assertThat(response).hasRows("a", "b");
+    }
+
+    @Test
     public void selectGroupByAggregateMinInteger() throws Exception {
         this.setup.groupBySetup("integer");
 
