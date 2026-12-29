@@ -89,7 +89,6 @@ Fixes
       SELECT * FROM cte
       WHERE x IN (SELECT b.x FROM cte AS a FULL JOIN cte AS b ON TRUE);
 
-
 - Fixed an issue that caused the ``FILTER`` clause of ``COUNT(<literal>)``
   aggregations to be ignored, leading to wrong results, e.g.::
 
@@ -107,7 +106,6 @@ Fixes
         SELECT 1 FROM t, u WHERE t.id = u.id + v.id
       );
 
-
 - Fixed an issue that could cause queries with a ``LIMIT`` clause to get stuck
   if a shard was relocated during the query.
 
@@ -117,3 +115,6 @@ Fixes
 
       SELECT SUM(i) = NULL FROM tbl;
       SELECT COUNT(*) > 0 OR true FROM tbl;
+
+- Fixed an issue that caused queries with an ``OFFSET`` but without ``LIMIT`` to
+  ignore the ``OFFSET`` or to miss rows if executed on multiple nodes.
