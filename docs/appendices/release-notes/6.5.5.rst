@@ -110,3 +110,10 @@ Fixes
 
 - Fixed an issue that could cause queries with a ``LIMIT`` clause to get stuck
   if a shard was relocated during the query.
+
+- Fixed an issue that caused global aggregations to return one row per input row
+  instead of a single row if the aggregate was used within an expression with a
+  constant result, e.g.::
+
+      SELECT SUM(i) = NULL FROM tbl;
+      SELECT COUNT(*) > 0 OR true FROM tbl;
