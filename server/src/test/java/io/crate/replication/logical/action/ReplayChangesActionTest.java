@@ -35,6 +35,7 @@ import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.support.replication.TransportWriteAction;
 import org.elasticsearch.cluster.action.shard.ShardStateAction;
 import org.elasticsearch.common.UUIDs;
+import org.elasticsearch.common.io.stream.BytesStreamOutput;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.index.Index;
 import org.elasticsearch.index.IndexService;
@@ -101,7 +102,8 @@ public class ReplayChangesActionTest extends CrateDummyClusterServiceUnitTest {
                 new Translog.NoOp(0, 0, "replicated"),
                 new Translog.NoOp(1, 0, "replicated")
             ),
-            0
+            0,
+            1
         );
         // Immediately fail because of wrong engine
         when(indexShard.getEngineOrNull()).thenReturn(mock(Engine.class));
@@ -122,7 +124,8 @@ public class ReplayChangesActionTest extends CrateDummyClusterServiceUnitTest {
                 new Translog.NoOp(0, 0, "replicated"),
                 new Translog.NoOp(1, 0, "replicated")
             ),
-            0
+            0,
+            1
         );
 
         var engineResult = new Engine.IndexResult(0, 0, 0, true) {
@@ -164,6 +167,7 @@ public class ReplayChangesActionTest extends CrateDummyClusterServiceUnitTest {
                 new Translog.NoOp(0, 0, "replicated"),
                 new Translog.NoOp(1, 0, "replicated")
             ),
+            1,
             1
         );
         when(indexShard.applyTranslogOperation(any(), any())).thenReturn(new Engine.IndexResult(0, 0, 0, true));
@@ -184,5 +188,39 @@ public class ReplayChangesActionTest extends CrateDummyClusterServiceUnitTest {
 
         assertThat(engineResults.get(0).getFailure()).isNull();
         assertThat(engineResults.get(1).getFailure()).isExactlyInstanceOf(InvalidShardEngineException.class);
+    }
+
+    @Test
+    public void test_bwc_streaming() throws Exception {
+        long tableVersion = 123L;
+        var request = new ReplayChangesAction.Request(
+            shardId,
+            List.of(new Translog.NoOp(0, 0, "replicated")),
+            1,
+            tableVersion
+        );
+
+        try (var out = new BytesStreamOutput()) {
+            out.setVersion(Version.V_6_5_4);
+            request.writeTo(out);
+            try (var in = out.bytes().streamInput()) {
+                in.setVersion(Version.V_6_5_4);
+                var received = new ReplayChangesAction.Request(in);
+                assertThat(received.changes()).isEqualTo(request.changes());
+                assertThat(received.maxSeqNoOfUpdatesOrDeletes()).isEqualTo(1L);
+                assertThat(received.tableVersion()).isEqualTo(0L);
+                assertThat(in.available()).isEqualTo(0);
+            }
+        }
+
+        try (var out = new BytesStreamOutput()) {
+            request.writeTo(out);
+            try (var in = out.bytes().streamInput()) {
+                var received = new ReplayChangesAction.Request(in);
+                assertThat(received.changes()).isEqualTo(request.changes());
+                assertThat(received.tableVersion()).isEqualTo(tableVersion);
+                assertThat(in.available()).isEqualTo(0);
+            }
+        }
     }
 }

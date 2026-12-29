@@ -29,6 +29,7 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.elasticsearch.ElasticsearchTimeoutException;
+import org.elasticsearch.Version;
 import org.elasticsearch.action.ActionListener;
 import org.elasticsearch.action.ActionType;
 import org.elasticsearch.action.support.replication.ReplicationRequest;
@@ -126,7 +127,7 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
                     listener.onFailure(e);
                 }
                 listener.onResponse(new WritePrimaryResult<>(
-                    new Request(primary.shardId(), replicaOps, request.maxSeqNoOfUpdatesOrDeletes()),
+                    new Request(primary.shardId(), replicaOps, request.maxSeqNoOfUpdatesOrDeletes(), request.tableVersion()),
                     new ReplicationResponse(),
                     location,
                     primary)
@@ -159,6 +160,10 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
                 // Get table version now, because it may change while the translog op is being applied
                 // (i.e., the cluster metadata might change during that time).
                 Long currentTableVersion = getTableVersion(clusterService.state(), request.shardId().getIndexUUID());
+                if (isSchemaOutdated(currentTableVersion, request)) {
+                    retryWhenMappingsAreUpdated(primary, request, accumulator, i, result, failure, currentTableVersion);
+                    return;
+                }
                 try {
                     engineResult = primary.applyTranslogOperation(opWithPrimary, Engine.Operation.Origin.PRIMARY);
                 } catch (IOException e) {
@@ -175,6 +180,10 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
             result.accept(accumulator);
         }
 
+
+        static boolean isSchemaOutdated(Long currentTableVersion, Request request) {
+            return currentTableVersion != null && currentTableVersion < request.tableVersion();
+        }
 
         private static Long getTableVersion(ClusterState cs, String indexUUID) {
             // Cast safe because a mapping change indicates it is a table.
@@ -229,6 +238,11 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
         }
 
         private Translog.Location performOnReplica(Request request, IndexShard replica) throws Exception {
+            Long currentTableVersion = getTableVersion(clusterService.state(), request.shardId().getIndexUUID());
+            if (isSchemaOutdated(currentTableVersion, request)) {
+                throw new TransportReplicationAction.RetryOnReplicaException(
+                    replica.shardId(), "Table schema is not up to date on the replica yet");
+            }
             Translog.Location location = null;
             for (var translogOp : request.changes()) {
                 final var op = withPrimaryTerm(translogOp, replica.getOperationPrimaryTerm());
@@ -280,19 +294,23 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
 
         private final List<Translog.Operation> changes;
         private final long maxSeqNoOfUpdatesOrDeletes;
+        private final long tableVersion;
 
         public Request(ShardId shardId,
                        List<Translog.Operation> changes,
-                       long maxSeqNoOfUpdatesOrDeletes) {
+                       long maxSeqNoOfUpdatesOrDeletes,
+                       long tableVersion) {
             super(shardId);
             this.changes = changes;
             this.maxSeqNoOfUpdatesOrDeletes = maxSeqNoOfUpdatesOrDeletes;
+            this.tableVersion = tableVersion;
         }
 
         public Request(StreamInput in) throws IOException {
             super(in);
             changes = in.readList(Translog.Operation::readOperation);
             maxSeqNoOfUpdatesOrDeletes = in.readLong();
+            tableVersion = in.getVersion().after(Version.V_6_5_4) ? in.readLong() : 0;
         }
 
         @Override
@@ -300,6 +318,9 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
             super.writeTo(out);
             out.writeCollection(changes, Translog.Operation::writeOperation);
             out.writeLong(maxSeqNoOfUpdatesOrDeletes);
+            if (out.getVersion().after(Version.V_6_5_4)) {
+                out.writeLong(tableVersion);
+            }
         }
 
         public List<Translog.Operation> changes() {
@@ -308,6 +329,10 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
 
         public long maxSeqNoOfUpdatesOrDeletes() {
             return maxSeqNoOfUpdatesOrDeletes;
+        }
+
+        public long tableVersion() {
+            return tableVersion;
         }
 
         @Override
