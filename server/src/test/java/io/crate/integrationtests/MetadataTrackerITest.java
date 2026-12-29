@@ -539,6 +539,32 @@ public class MetadataTrackerITest extends LogicalReplicationITestCase {
         });
     }
 
+    @Test
+    public void test_values_of_new_dynamic_sub_columns_are_readable_on_subscriber() throws Exception {
+        executeOnPublisher("CREATE TABLE test (id INT PRIMARY KEY, o OBJECT(DYNAMIC)) WITH(" + defaultTableSettings() + ")");
+        createPublication("pub1", false, List.of("test"));
+        createSubscription("sub1", "pub1");
+
+        assertBusy(() -> assertThat(isTrackerActive()).isTrue());
+
+        executeOnPublisher("INSERT INTO test (id, o) VALUES" +
+            " (1, {k1 = 1}), (2, {k2 = 2}), (3, {k3 = 3}), (4, {k4 = 4})," +
+            " (5, {k5 = 5}), (6, {k6 = 6}), (7, {k7 = 7}), (8, {k8 = 8})");
+
+        assertBusy(() -> {
+            executeOnSubscriber("REFRESH TABLE test");
+            assertThat(executeOnSubscriber("SELECT id, o FROM test ORDER BY id")).hasRows(
+                "1| {k1=1}",
+                "2| {k2=2}",
+                "3| {k3=3}",
+                "4| {k4=4}",
+                "5| {k5=5}",
+                "6| {k6=6}",
+                "7| {k7=7}",
+                "8| {k8=8}");
+        });
+    }
+
     private boolean isTrackerActive() throws Exception {
         var replicationService = subscriberCluster.getInstance(LogicalReplicationService.class, subscriberCluster.getMasterName());
         Field m = replicationService.getClass().getDeclaredField("metadataTracker");

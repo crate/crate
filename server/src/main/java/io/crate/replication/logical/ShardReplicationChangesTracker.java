@@ -205,7 +205,8 @@ public class ShardReplicationChangesTracker implements Closeable {
         var replayRequest = new ReplayChangesAction.Request(
             localShardId,
             translogOps,
-            response.maxSeqNoOfUpdatesOrDeletes()
+            response.maxSeqNoOfUpdatesOrDeletes(),
+            response.tableVersion()
         );
         FutureActionListener<ReplicationResponse> listener = new FutureActionListener<>();
         RetryableAction<ReplicationResponse> retryableAction = new RetryableAction<ReplicationResponse>(

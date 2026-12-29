@@ -89,6 +89,7 @@ Fixes
       SELECT * FROM cte
       WHERE x IN (SELECT b.x FROM cte AS a FULL JOIN cte AS b ON TRUE);
 
+
 - Fixed an issue that caused the ``FILTER`` clause of ``COUNT(<literal>)``
   aggregations to be ignored, leading to wrong results, e.g.::
 
@@ -149,3 +150,8 @@ Fixes
   e.g.::
 
       CREATE VIEW v AS SELECT CAST(o AS OBJECT AS (k INTEGER))['k'] AS k FROM tbl;
+
+- Fixed a race condition that could cause Logical Replication to store values
+  of dynamically added sub-columns of an ``OBJECT`` column under wrong names on
+  the subscriber.
+  Reading affected sub-columns returned ``NULL`` instead of the actual value.
