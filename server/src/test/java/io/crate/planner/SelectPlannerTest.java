@@ -1893,6 +1893,86 @@ public class SelectPlannerTest extends CrateDummyClusterServiceUnitTest {
     }
 
     @Test
+    public void test_limit_distinct_without_limit_keeps_offset() throws Exception {
+        var e = SQLExecutor.builder(clusterService)
+            .setNumNodes(2)
+            .build()
+            .addTable(TableDefinitions.USER_TABLE_DEFINITION);
+
+        LogicalPlan plan = e.logicalPlan("select other_id, name from users group by other_id, name offset 1");
+        assertThat(plan).hasOperators(
+            "LimitDistinct[-1;1 | [other_id, name]]",
+            "  └ Collect[doc.users | [other_id, name] | true]"
+        );
+
+        String stmt = "select distinct other_id from users offset 1";
+        plan = e.logicalPlan(stmt);
+        assertThat(plan).hasOperators(
+            "LimitDistinct[-1;1 | [other_id]]",
+            "  └ Collect[doc.users | [other_id] | true]"
+        );
+        Merge merge = e.plan(stmt);
+        assertThat(((Collect) merge.subPlan()).collectPhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitDistinctProjection.class);
+                assertThat(((LimitDistinctProjection) p).limit()).isEqualTo(-1);
+            }
+        );
+        assertThat(merge.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitDistinctProjection.class);
+                assertThat(((LimitDistinctProjection) p).limit()).isEqualTo(-1);
+            },
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class);
+                assertThat(((LimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                assertThat(((LimitAndOffsetProjection) p).offset()).isEqualTo(1);
+            }
+        );
+    }
+
+    @Test
+    public void test_limit_distinct_supports_null_limit_and_null_offset() throws Exception {
+        var e = SQLExecutor.builder(clusterService)
+            .setNumNodes(2)
+            .build()
+            .addTable(TableDefinitions.USER_TABLE_DEFINITION);
+
+        String stmt = "select distinct other_id from users limit ? offset 1";
+        var plan = e.logicalPlan(stmt);
+        assertThat(plan).hasOperators(
+            "LimitDistinct[$1;1 | [other_id]]",
+            "  └ Collect[doc.users | [other_id] | true]"
+        );
+        Merge merge = e.plan(stmt, UUID.randomUUID(), 0, new RowN(new Object[] {null}));
+        assertThat(((Collect) merge.subPlan()).collectPhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitDistinctProjection.class);
+                assertThat(((LimitDistinctProjection) p).limit()).isEqualTo(-1);
+            }
+        );
+        assertThat(merge.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitDistinctProjection.class);
+                assertThat(((LimitDistinctProjection) p).limit()).isEqualTo(-1);
+            },
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitAndOffsetProjection.class);
+                assertThat(((LimitAndOffsetProjection) p).limit()).isEqualTo(-1);
+                assertThat(((LimitAndOffsetProjection) p).offset()).isEqualTo(1);
+            }
+        );
+
+        merge = e.plan("select distinct other_id from users limit 5 offset null");
+        assertThat(merge.mergePhase().projections()).satisfiesExactly(
+            p -> {
+                assertThat(p).isExactlyInstanceOf(LimitDistinctProjection.class);
+                assertThat(((LimitDistinctProjection) p).limit()).isEqualTo(5);
+            }
+        );
+    }
+
+    @Test
     public void test_limit_distinct_has_bound_checks() throws Exception {
         var e = SQLExecutor.of(clusterService);
         String stmt1 = "select distinct mountain from sys.summits limit 4294967298";
