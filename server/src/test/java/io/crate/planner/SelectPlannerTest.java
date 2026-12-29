@@ -23,8 +23,10 @@ package io.crate.planner;
 
 import static io.crate.testing.Asserts.assertThat;
 import static io.crate.testing.Asserts.isReference;
+import static io.crate.testing.Asserts.isSQL;
 import static java.util.Collections.singletonList;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -42,6 +44,8 @@ import com.carrotsearch.hppc.IntIndexedContainer;
 
 import io.crate.analyze.QueriedSelectRelation;
 import io.crate.analyze.TableDefinitions;
+import io.crate.data.Row;
+import io.crate.data.Row1;
 import io.crate.data.RowN;
 import io.crate.exceptions.ConversionException;
 import io.crate.exceptions.UnsupportedFeatureException;
@@ -65,6 +69,7 @@ import io.crate.execution.dsl.projection.ProjectSetProjection;
 import io.crate.execution.dsl.projection.Projection;
 import io.crate.execution.dsl.projection.ProjectionType;
 import io.crate.execution.dsl.projection.WindowAggProjection;
+import io.crate.execution.dsl.projection.builder.ProjectionBuilder;
 import io.crate.execution.engine.NodeOperationTreeGenerator;
 import io.crate.execution.engine.aggregation.impl.CountAggregation;
 import io.crate.expression.operator.EqOperator;
@@ -83,6 +88,7 @@ import io.crate.planner.node.dql.QueryThenFetch;
 import io.crate.planner.node.dql.join.Join;
 import io.crate.planner.operators.LogicalPlan;
 import io.crate.planner.operators.PKAndVersion;
+import io.crate.planner.operators.SubQueryResults;
 import io.crate.planner.optimizer.rule.RemoveRedundantDistinct;
 import io.crate.sql.tree.JoinType;
 import io.crate.statistics.Stats;
@@ -1982,5 +1988,52 @@ public class SelectPlannerTest extends CrateDummyClusterServiceUnitTest {
         assertThatThrownBy(() -> e.plan(stmt1))
             .isExactlyInstanceOf(ConversionException.class)
             .hasMessage("Cannot cast value `4294967298` to type `integer`");
+    }
+
+    // https://github.com/crate/crate/issues/20960
+    @Test
+    public void test_limit_distinct_binds_subqueries_and_parameters_in_outputs() throws Exception {
+        var e = SQLExecutor.of(clusterService)
+            .addTable(TableDefinitions.USER_TABLE_DEFINITION);
+
+        // Without FROM or with a sub-relation the source doesn't output the expression, LimitDistinct evaluates it
+        assertLimitDistinctOutputIsBound(
+            e,
+            "select distinct (1 in (select id from users)) as c offset 1",
+            Row.EMPTY,
+            List.of(1L),
+            "(1 = ANY([1]))"
+        );
+        assertLimitDistinctOutputIsBound(
+            e,
+            "select distinct other_id + (select max(id) from users) from (select other_id, id from users) t limit 1",
+            Row.EMPTY,
+            1L,
+            "(INPUT(0) + 1)"
+        );
+        assertLimitDistinctOutputIsBound(
+            e,
+            "select distinct other_id + ? from (select other_id, id from users) t limit 1",
+            new Row1(1L),
+            null,
+            "(INPUT(0) + 1)"
+        );
+    }
+
+    private static void assertLimitDistinctOutputIsBound(SQLExecutor e,
+                                                         String stmt,
+                                                         Row params,
+                                                         Object subQueryValue,
+                                                         String expectedOutput) {
+        LogicalPlan plan = e.logicalPlan(stmt);
+        SubQueryResults subQueryResults = new SubQueryResults(
+            plan.dependencies().values().stream().collect(Collectors.toMap(s -> s, _ -> subQueryValue)));
+        Collect collect = (Collect) plan.build(
+            mock(DependencyCarrier.class), e.getPlannerContext(), Set.of(), new ProjectionBuilder(e.nodeCtx),
+            -1, 0, null, null, params, subQueryResults);
+        List<Projection> projections = collect.collectPhase().projections();
+        assertThat(projections.get(0)).isExactlyInstanceOf(EvalProjection.class);
+        assertThat(projections.get(0).outputs()).satisfiesExactly(isSQL(expectedOutput));
+        assertThat(projections.get(1)).isExactlyInstanceOf(LimitDistinctProjection.class);
     }
 }

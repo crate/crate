@@ -126,8 +126,12 @@ public final class LimitDistinct extends ForwardingLogicalPlan {
         }
         RowGranularity granularity = source.preferShardProjections() ? RowGranularity.SHARD : RowGranularity.CLUSTER;
         if (!source.outputs().equals(outputs)) {
+            SubQueryAndParamBinder binder = new SubQueryAndParamBinder(params, subQueryResults);
             EvalProjection evalProjection = new EvalProjection(
-                InputColumns.create(outputs, new InputColumns.SourceSymbols(source.outputs())),
+                InputColumns.create(
+                    Lists.map(outputs, binder),
+                    new InputColumns.SourceSymbols(Lists.map(source.outputs(), binder))
+                ),
                 granularity
             );
             executionPlan.addProjection(evalProjection);

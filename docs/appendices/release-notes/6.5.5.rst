@@ -129,3 +129,12 @@ Fixes
 - Fixed an issue that caused ``SELECT DISTINCT`` or ``GROUP BY`` queries with a
   ``LIMIT`` or ``OFFSET`` set to ``NULL`` to fail with an error instead of
   applying no limit or offset.
+
+- Fixed an issue that caused ``SELECT DISTINCT`` or ``GROUP BY`` queries with a
+  ``LIMIT`` or ``OFFSET`` to fail with a ``Can't handle Symbol`` error if a
+  selected expression contained a subquery or a parameter placeholder and the
+  query had no ``FROM`` clause or selected from a view or subselect, e.g.::
+
+      SELECT DISTINCT (1 IN (SELECT i FROM tbl)) OFFSET 1;
+      SELECT DISTINCT i + ? FROM (SELECT i, j FROM tbl) t LIMIT 1;
+
