@@ -62,7 +62,7 @@ public final class ChrFunction extends Scalar<String, Object> {
         } else if (character > 0x0010ffff || character < 0) {
             throw new IllegalArgumentException("requested character too large for encoding: " + character);
         } else {
-            return Character.toString((char) character);
+            return Character.toString(character);
         }
     }
 }
