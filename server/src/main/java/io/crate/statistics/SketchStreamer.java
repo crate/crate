@@ -30,22 +30,36 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.datasketches.common.ArrayOfItemsSerDe;
+import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.common.io.stream.BytesStreamOutput;
 import org.elasticsearch.common.io.stream.StreamInput;
+import org.jspecify.annotations.Nullable;
 
 import io.crate.Streamer;
 
 public class SketchStreamer<T> extends ArrayOfItemsSerDe<T> {
 
     private final Streamer<T> streamer;
+    @Nullable
+    private final Class<T> clazz;
 
     public SketchStreamer(Streamer<T> streamer) {
+        this(streamer, null);
+    }
+
+    public SketchStreamer(Streamer<T> streamer, @Nullable Class<T> clazz) {
         this.streamer = streamer;
+        this.clazz = clazz;
     }
 
     @Override
     public byte[] serializeToByteArray(T item) {
-        throw new UnsupportedOperationException();
+        try (BytesStreamOutput out = new BytesStreamOutput()) {
+            streamer.writeValueTo(out, item);
+            return BytesReference.toBytes(out.bytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override
@@ -62,13 +76,13 @@ public class SketchStreamer<T> extends ArrayOfItemsSerDe<T> {
 
     @Override
     public T[] deserializeFromMemorySegment(MemorySegment seg, int numItems) {
-        throw new UnsupportedOperationException();
+        return deserializeFromMemorySegment(seg, 0, numItems);
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public T[] deserializeFromMemorySegment(MemorySegment mem, long offsetBytes, int numItems) {
-        try (MemoryStreamInput in = new MemoryStreamInput(mem)) {
+        try (MemoryStreamInput in = new MemoryStreamInput(mem.asSlice(offsetBytes))) {
             List<T> values = new ArrayList<>();
             for (int i = 0; i < numItems; i++) {
                 values.add(streamer.readValueFrom(in));
@@ -81,12 +95,20 @@ public class SketchStreamer<T> extends ArrayOfItemsSerDe<T> {
 
     @Override
     public int sizeOf(T item) {
-        throw new UnsupportedOperationException();
+        byte[] bytes = serializeToByteArray(item);
+        return bytes.length;
     }
 
     @Override
     public int sizeOf(MemorySegment mem, long offsetBytes, int numItems) {
-        throw new UnsupportedOperationException();
+        try (MemoryStreamInput in = new MemoryStreamInput(mem.asSlice(offsetBytes))) {
+            for (int i = 0; i < numItems; i++) {
+                streamer.readValueFrom(in);
+            }
+            return in.position();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override
@@ -96,7 +118,10 @@ public class SketchStreamer<T> extends ArrayOfItemsSerDe<T> {
 
     @Override
     public Class<T> getClassOfT() {
-        throw new UnsupportedOperationException();
+        if (clazz == null) {
+            throw new IllegalStateException("getClassOfT requires you to provide `class` to SketchStreamer");
+        }
+        return clazz;
     }
 
     private static class MemoryStreamInput extends StreamInput {
@@ -105,6 +130,10 @@ public class SketchStreamer<T> extends ArrayOfItemsSerDe<T> {
 
         private MemoryStreamInput(MemorySegment memory) {
             this.buffer = memory.asByteBuffer();
+        }
+
+        int position() {
+            return buffer.position();
         }
 
         @Override

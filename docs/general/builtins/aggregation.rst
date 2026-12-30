@@ -697,22 +697,25 @@ If all input values are null, null is returned as a result.
 --------------------------------------------------------------
 
 The ``percentile`` aggregate function computes a `Percentile`_ over numeric
-or interval non-null values in a column. Values of type
-:ref:`NUMERIC <type-numeric>` are not supported.
+or interval non-null values in a column.
 
 Percentiles show the point at which a certain percentage of observed values
 occur. For example, the 98th percentile is the value which is greater than 98%
-of the observed values. The result is defined and computed as an interpolated
-weighted average. According to that it allows the median of the input data to
-be defined conveniently as the 50th percentile.
+of the observed values. For all data types except ``NUMERIC``, the result is
+defined and computed as an interpolated weighted average. According to that
+it allows the median of the input data to be defined conveniently as the
+50th percentile. For the ``NUMERIC`` data type, a different algorithm is
+used, and an actual input value is returned.
 
 The :ref:`function <gloss-function>` expects a single fraction or an array of
 fractions and a column name. For numeric input types, the result of
-``percentile`` returns a ``double precision``. For ``interval`` input types,
-the result returns an ``interval``. If the value at the specified column is
-``null`` the row is ignored. Fractions must be double precision values between
-0 and 1. When supplied a single fraction, the function will return a single
-value corresponding to the percentile of the specified fraction::
+``percentile`` returns a ``double precision``. For
+:ref:`numeric <data-types-numeric>` input, the result is ``numeric``.
+For ``interval`` input types, the result returns an ``interval``.
+If the value at the specified column is ``null`` the row is ignored. Fractions
+must be double precision values between 0 and 1. When supplied a single
+fraction, the function will return a single value corresponding to the
+percentile of the specified fraction::
 
     cr> select percentile(position, 0.95), kind from locations
     ... group by kind order by kind;
@@ -753,11 +756,12 @@ the function will return an ``interval``::
 
 To be able to calculate percentiles over a huge amount of data and to scale out
 CrateDB calculates approximate instead of accurate percentiles. The algorithm
-used by the percentile metric is called `TDigest`_. The accuracy/size trade-off
-of the algorithm is defined by a single ``compression`` parameter which has a
-default value of ``200.0``, but can be defined by passing in an optional 3rd
-``double`` value argument as the ``compression``. However, there are a few
-guidelines to keep in mind in this implementation:
+used by the percentile metric for all data types except
+:ref:`numeric <data-types-numeric>` is called `TDigest`_. The accuracy/size
+trade-off of the algorithm is defined by a single ``compression`` parameter
+which has a default value of ``200.0``, but can be defined by passing in an
+optional 3rd ``double`` value argument as the ``compression``. However, there
+are a few guidelines to keep in mind in this implementation:
 
 - Extreme percentiles (e.g. 99%) are more accurate.
 - For small sets, percentiles are highly accurate.
@@ -767,6 +771,10 @@ guidelines to keep in mind in this implementation:
   usage. A higher value will result in more accurate percentiles but will
   consume more memory.
 
+If the input data type is :ref:`NUMERIC <data-types-numeric>`, CrateDB uses
+the `KLL Sketch`_ algorithm. The KLL parameter `K` which affects accuracy and
+memory usage is set to `200` -- the default chosen by the `KLL Sketch`_ authors.
+This parameter cannot be changed in CrateDB.
 
 .. _aggregation-sum:
 
@@ -1126,3 +1134,4 @@ Limitations
 .. _Frequency Sketch: https://datasketches.apache.org/docs/Frequency/FrequencySketches.html
 .. _Error Threshold Table: https://datasketches.apache.org/docs/Frequency/FrequentItemsErrorTable.html
 .. _Largest Triangle Three Buckets: https://skemman.is/bitstream/1946/15343/3/SS_MSthesis.pdf
+.. _KLL Sketch: https://datasketches.apache.org/docs/KLL/KLLSketch.html
