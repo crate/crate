@@ -116,6 +116,19 @@ Fixes
       SELECT SUM(i) = NULL FROM tbl;
       SELECT COUNT(*) > 0 OR true FROM tbl;
 
+- Fixed an issue that caused an ``ORDER BY`` aggregate expression with a
+  table alias to fail when the selected aggregate was part of a larger
+  expression, e.g.::
+
+      SELECT SUM(t.i) + 0 FROM tbl AS t ORDER BY COALESCE(SUM(t.i), 0);
+
+- Fixed an issue that caused an ``ORDER BY`` expression to fail because
+  multiple aggregate calls were mistaken for a single nested aggregate call,
+  e.g.::
+
+      SELECT category FROM tbl
+      GROUP BY category ORDER BY SUM(i) + MAX(i);
+
 - Fixed an issue that caused queries with an ``OFFSET`` but without ``LIMIT`` to
   ignore the ``OFFSET`` or to miss rows if executed on multiple nodes.
 
