@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.elasticsearch.cluster.metadata.IndexMetadata.INDEX_NUMBER_OF_REPLICAS_SETTING;
 import static org.elasticsearch.cluster.metadata.IndexMetadata.INDEX_NUMBER_OF_SHARDS_SETTING;
 import static org.elasticsearch.cluster.routing.TestShardRouting.newShardRouting;
+import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -47,6 +48,7 @@ import org.elasticsearch.cluster.node.DiscoveryNodes;
 import org.elasticsearch.cluster.routing.IndexRoutingTable;
 import org.elasticsearch.cluster.routing.RoutingTable;
 import org.elasticsearch.cluster.routing.ShardRoutingState;
+import org.elasticsearch.cluster.routing.allocation.AllocationService;
 import org.elasticsearch.common.UUIDs;
 import org.elasticsearch.common.settings.IndexScopedSettings;
 import org.elasticsearch.common.settings.Settings;
@@ -442,6 +444,22 @@ public class MetadataTrackerTest extends ESTestCase {
                 .as("mapping is removed as part of the metadata upgrade. The RelationMetadata.Table is created instead")
                 .isNull();
         }
+    }
+
+    @Test
+    public void test_cluster_state_is_not_recreated_if_nothing_changed_on_publisher() {
+        Subscription subscription = SubscriptionsMetadata.get(SUBSCRIBER_CLUSTER_STATE.metadata()).get("sub1");
+
+        // SUBSCRIBER_CLUSTER_STATE has same tables as PUBLISHER_CLUSTER_STATE, no drop is happening.
+        ClusterState stateAfterNoDrop = MetadataTracker.processDroppedTablesOrPartitions(
+            "sub1",
+            subscription,
+            SUBSCRIBER_CLUSTER_STATE,
+            publicationsStateResponse.metadata(),
+            Settings.EMPTY,
+            mock(AllocationService.class)
+        );
+        assertThat(stateAfterNoDrop).isSameAs(SUBSCRIBER_CLUSTER_STATE);
     }
 
     @Test
