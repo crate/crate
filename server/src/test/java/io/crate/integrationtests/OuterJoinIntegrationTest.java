@@ -29,6 +29,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import io.crate.testing.UseHashJoins;
+import io.crate.testing.UseRandomizedOptimizerRules;
 
 public class OuterJoinIntegrationTest extends IntegTestCase {
 
@@ -42,6 +43,28 @@ public class OuterJoinIntegrationTest extends IntegTestCase {
         execute("insert into offices (id, name, size) values (1, 'Hobbit House', 10), (2, 'Entresol', 70), (3, 'Chief Office', 150)");
         execute("insert into professions (id, name) values (1, 'Writer'), (2, 'Traveler'), (3, 'Commander'), (4, 'Janitor')");
         execute("refresh table employees, offices, professions");
+    }
+
+    @Test
+    @UseHashJoins(1)
+    @UseRandomizedOptimizerRules(0)
+    public void test_nested_left_join_with_pruned_inner_output_and_limit() {
+        execute("create table t1 (id int)");
+        execute("create table t2 (a int)");
+        execute("create table t3 (a int, b int)");
+        execute("insert into t1 (id) values (1)");
+        execute("refresh table t1");
+        execute("""
+            SELECT j.b
+            FROM t1
+            LEFT JOIN (
+                SELECT t3.b
+                FROM t2
+                LEFT JOIN t3 ON t2.a = t3.a
+            ) AS j ON t1.id = -127
+            LIMIT 1
+            """);
+        assertThat(response).hasRows("NULL");
     }
 
     @Test

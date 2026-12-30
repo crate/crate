@@ -171,3 +171,13 @@ Fixes
 - Fixed an issue that caused Logical Replication to update the cluster state on
   the subscriber on every metadata poll, even if nothing changed on the
   publisher. This led to increased disk I/O on the subscriber.
+
+- Fixed an issue that could cause queries with nested ``LEFT JOIN`` clauses
+  and a ``LIMIT`` to fail with a ``Mapping must exist for output from source``
+  error, e.g.::
+
+      SELECT j.b FROM t1
+      LEFT JOIN (
+        SELECT t3.b FROM t2 LEFT JOIN t3 ON t2.a = t3.a
+      ) AS j ON t1.id = -127
+      LIMIT 1;
