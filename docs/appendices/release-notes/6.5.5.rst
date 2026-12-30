@@ -155,3 +155,7 @@ Fixes
   of dynamically added sub-columns of an ``OBJECT`` column under wrong names on
   the subscriber.
   Reading affected sub-columns returned ``NULL`` instead of the actual value.
+
+- Fixed an issue that caused :ref:`COPY FROM <sql-copy-from>` to fail to import
+  rows into tables that use a sub-column of an ``ARRAY(OBJECT)`` column in the
+  ``CLUSTERED BY`` clause.

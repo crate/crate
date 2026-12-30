@@ -1300,4 +1300,34 @@ public class CopyIntegrationTest extends SQLHttpIntegrationTest {
             "2| {id=2}"
         );
     }
+
+    @Test
+    public void test_can_read_subscript_from_obj_array() throws Exception {
+        var lines = List.of(
+            """
+            {"x": 1, "obj_arr": [{"x": 2}, {"x": 3}]}
+            """
+        );
+        File file = folder.newFile(UUID.randomUUID().toString());
+        Files.write(file.toPath(), lines, StandardCharsets.UTF_8);
+        String filepath = Paths.get(file.toURI()).toUri().toString();
+
+        execute(
+            """
+            create table tbl (
+                x int,
+                obj_arr array(object as (x int))
+            )
+            clustered by (obj_arr['x'])
+            """
+        );
+        execute("copy tbl from ? with (shared = true) return summary", new Object[] { filepath });
+        assertThat((long) response.rows()[0][2]).as("success_count").isEqualTo(1L);
+        assertThat((long) response.rows()[0][3]).as("error_count").isEqualTo(0L);
+        execute("refresh table tbl");
+        execute("select x, obj_arr from tbl");
+        assertThat(response).hasRows(
+            "1| [{x=2}, {x=3}]"
+        );
+    }
 }

@@ -224,10 +224,12 @@ public final class CopyFromPlan implements Plan {
             .map(table::getReference)
             .toList();
 
+        // Using getReadReference to account for CLUSTERED BY (obj_arr['x']) and avoid cast errors.
+        Reference clusteredByRef = clusteredBy == null ? null : table.getReadReference(clusteredBy);
         List<Symbol> toCollect = getSymbolsRequiredForShardIdCalc(
             primaryKeyRefs,
             table.partitionedByColumns(),
-            clusteredBy == null ? null : table.getReference(clusteredBy)
+            clusteredByRef
         );
         Reference rawOrDoc = rawOrDoc(table, partitionIdent);
         final int rawOrDocIdx = toCollect.size();
@@ -238,8 +240,8 @@ public final class CopyFromPlan implements Plan {
 
         InputColumns.SourceSymbols sourceSymbols = new InputColumns.SourceSymbols(toCollect);
         Symbol clusteredByInputCol = null;
-        if (clusteredBy != null) {
-            clusteredByInputCol = InputColumns.create(table.getReference(clusteredBy), sourceSymbols);
+        if (clusteredByRef != null) {
+            clusteredByInputCol = InputColumns.create(clusteredByRef, sourceSymbols);
         }
 
         SourceIndexWriterProjection sourceIndexWriterProjection;
