@@ -16,6 +16,7 @@
         <timestamp>${maven.build.timestamp}</timestamp>
         <maven.build.timestamp.format>yyyy-MM-dd-HH-mm</maven.build.timestamp.format>
         <tarball.version>${project.version}-${timestamp}-${git.commit.id.abbrev}</tarball.version>
+        <tarball.name>crate-${tarball.version}</tarball.name>
 
         <!-- Use native git instead of jGit to be able to build & release from worktrees (an older
         version of CrateDB) -->
@@ -30,10 +31,25 @@
                 <tarball.version>${project.version}</tarball.version>
             </properties>
         </profile>
+        <profile>
+            <id>ee</id>
+            <properties>
+                <tarball.name>crate-ee-${tarball.version}</tarball.name>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.crate</groupId>
+                    <artifactId>crate-logical-replication</artifactId>
+                    <version>${project.version}</version>
+                    <scope>runtime</scope>
+                    <optional>true</optional>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
 
     <build>
-        <finalName>crate-${tarball.version}</finalName>
+        <finalName>${tarball.name}</finalName>
         <plugins>
             <plugin>
                 <artifactId>maven-assembly-plugin</artifactId>

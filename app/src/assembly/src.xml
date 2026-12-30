@@ -31,7 +31,7 @@
       leading to JarHell. Exclude the latter
       -->
       <excludes>
-        <exclude>crate-${tarball.version}.jar</exclude>
+        <exclude>${project.build.finalName}.jar</exclude>
       </excludes>
     </fileSet>
     <fileSet>

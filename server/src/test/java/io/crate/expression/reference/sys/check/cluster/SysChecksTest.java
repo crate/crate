@@ -30,9 +30,12 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.elasticsearch.cluster.ClusterState;
+import org.elasticsearch.cluster.metadata.Metadata;
 import org.elasticsearch.cluster.service.ClusterService;
+import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.test.ESTestCase;
 import org.junit.Test;
 
@@ -44,6 +47,13 @@ import io.crate.metadata.RelationName;
 import io.crate.metadata.Schemas;
 import io.crate.metadata.doc.DocSchemaInfo;
 import io.crate.metadata.table.SchemaInfo;
+import io.crate.replication.logical.LogicalReplicationProvider;
+import io.crate.replication.logical.UnavailableLogicalReplicationProvider;
+import io.crate.replication.logical.metadata.ConnectionInfo;
+import io.crate.replication.logical.metadata.Publication;
+import io.crate.replication.logical.metadata.PublicationsMetadata;
+import io.crate.replication.logical.metadata.Subscription;
+import io.crate.replication.logical.metadata.SubscriptionsMetadata;
 
 public class SysChecksTest extends ESTestCase {
 
@@ -91,6 +101,60 @@ public class SysChecksTest extends ESTestCase {
         assertThat(numberOfPartitionsSysCheck.id()).isEqualTo(2);
         assertThat(numberOfPartitionsSysCheck.severity()).isEqualTo(Severity.MEDIUM);
         assertThat(numberOfPartitionsSysCheck.isValid()).isFalse();
+    }
+
+    @Test
+    public void test_logical_replication_check_with_extension() {
+        var underTest = new LogicalReplicationSysCheck(clusterService, mock(LogicalReplicationProvider.class));
+
+        when(clusterService.state()).thenReturn(stateWith(PublicationsMetadata.TYPE, publications()));
+        assertThat(underTest.isValid()).isTrue();
+
+        when(clusterService.state()).thenReturn(stateWith(SubscriptionsMetadata.TYPE, subscriptions()));
+        assertThat(underTest.isValid()).isTrue();
+
+        when(clusterService.state()).thenReturn(ClusterState.EMPTY_STATE);
+        assertThat(underTest.isValid()).isTrue();
+    }
+
+    @Test
+    public void test_logical_replication_check_without_extension() {
+        var underTest = new LogicalReplicationSysCheck(clusterService, new UnavailableLogicalReplicationProvider());
+
+        when(clusterService.state()).thenReturn(stateWith(PublicationsMetadata.TYPE, publications()));
+        assertThat(underTest.isValid()).isFalse();
+
+        when(clusterService.state()).thenReturn(stateWith(SubscriptionsMetadata.TYPE, subscriptions()));
+        assertThat(underTest.isValid()).isFalse();
+
+        when(clusterService.state()).thenReturn(ClusterState.EMPTY_STATE);
+        assertThat(underTest.isValid()).isTrue();
+    }
+
+    private static PublicationsMetadata publications() {
+        return new PublicationsMetadata(Map.of(
+            "pub1",
+            new Publication("crate", true, List.of())
+        ));
+    }
+
+    private static SubscriptionsMetadata subscriptions() {
+        return new SubscriptionsMetadata(Map.of(
+            "sub1",
+            new Subscription(
+                "crate",
+                ConnectionInfo.fromURL("crate://localhost"),
+                List.of("pub1"),
+                Settings.EMPTY,
+                Map.of())
+        ));
+    }
+
+    private static ClusterState stateWith(String customType, Metadata.Custom custom) {
+        Metadata metadata = Metadata.builder(ClusterState.EMPTY_STATE.metadata())
+            .putCustom(customType, custom)
+            .build();
+        return ClusterState.builder(ClusterState.EMPTY_STATE).metadata(metadata).build();
     }
 
     private List<PartitionName> buildPartitions(int size) {
