@@ -89,7 +89,6 @@ Fixes
       SELECT * FROM cte
       WHERE x IN (SELECT b.x FROM cte AS a FULL JOIN cte AS b ON TRUE);
 
-
 - Fixed an issue that caused the ``FILTER`` clause of ``COUNT(<literal>)``
   aggregations to be ignored, leading to wrong results, e.g.::
 
@@ -168,3 +167,7 @@ Fixes
   of dynamically added sub-columns of an ``OBJECT`` column under wrong names on
   the subscriber.
   Reading affected sub-columns returned ``NULL`` instead of the actual value.
+
+- Fixed an issue that caused Logical Replication to update the cluster state on
+  the subscriber on every metadata poll, even if nothing changed on the
+  publisher. This led to increased disk I/O on the subscriber.
