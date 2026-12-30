@@ -376,7 +376,9 @@ public final class MetadataTracker implements Closeable {
                     subscriptionName,
                     subscription,
                     localClusterState,
-                    response.metadata()
+                    response.metadata(),
+                    settings,
+                    allocationService
                 );
                 return updateRelations(
                     subscriptionName,
@@ -590,14 +592,16 @@ public final class MetadataTracker implements Closeable {
         return new RestoreDiff(toRestore.stream().toList(), relationNamesForStateUpdate, incompatibleRelations);
     }
 
-    private ClusterState processDroppedTablesOrPartitions(String subscriptionName,
-                                                          Subscription subscription,
-                                                          ClusterState subscriberClusterState,
-                                                          Metadata publisherMetadata) {
+
+    static ClusterState processDroppedTablesOrPartitions(String subscriptionName,
+                                                                Subscription subscription,
+                                                                ClusterState subscriberClusterState,
+                                                                Metadata publisherMetadata,
+                                                                Settings settings,
+                                                                AllocationService allocationService) {
         HashSet<RelationName> changedRelations = new HashSet<>();
         HashSet<Index> partitionsToRemove = new HashSet<>();
         Metadata subscriberMetadata = subscriberClusterState.metadata();
-        Metadata.Builder updatedMetadataBuilder = Metadata.builder(subscriberMetadata);
         for (var relationName : subscription.relations().keySet()) {
             RelationMetadata.Table publisherTable = publisherMetadata.getRelation(relationName);
             if (publisherTable == null) {
@@ -619,13 +623,10 @@ public final class MetadataTracker implements Closeable {
             }
         }
 
-        var updatedClusterState = ClusterState.builder(subscriberClusterState)
-            .metadata(updatedMetadataBuilder)
-            .build();
-
+        var maybeUpdatedClusterState = subscriberClusterState;
         if (partitionsToRemove.isEmpty() == false) {
-            updatedClusterState = MetadataDeleteIndexService.deleteIndices(
-                updatedClusterState,
+            maybeUpdatedClusterState = MetadataDeleteIndexService.deleteIndices(
+                maybeUpdatedClusterState,
                 settings,
                 allocationService,
                 partitionsToRemove,
@@ -642,14 +643,14 @@ public final class MetadataTracker implements Closeable {
                     relations.put(relationName, state);
                 }
             }
-            updatedClusterState = DropSubscriptionAction.removeSubscriptionSetting(
+            maybeUpdatedClusterState = DropSubscriptionAction.removeSubscriptionSetting(
                 changedRelations,
-                updatedClusterState,
-                Metadata.builder(updatedClusterState.metadata())
+                maybeUpdatedClusterState,
+                Metadata.builder(maybeUpdatedClusterState.metadata())
             );
 
-            updatedClusterState = UpdateSubscriptionAction.update(
-                updatedClusterState,
+            maybeUpdatedClusterState = UpdateSubscriptionAction.update(
+                maybeUpdatedClusterState,
                 subscriptionName,
                 new Subscription(
                     subscription.owner(),
@@ -660,7 +661,7 @@ public final class MetadataTracker implements Closeable {
                 )
             );
         }
-        return updatedClusterState;
+        return maybeUpdatedClusterState;
     }
 
     @Nullable
