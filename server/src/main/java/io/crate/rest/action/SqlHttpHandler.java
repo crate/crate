@@ -56,6 +56,7 @@ import io.crate.exceptions.SQLExceptions;
 import io.crate.expression.symbol.Symbol;
 import io.crate.metadata.settings.CoordinatorSessionSettings;
 import io.crate.netty.AccountedByteBuf;
+import io.crate.protocols.http.AccountingByteBufAllocator;
 import io.crate.protocols.http.Headers;
 import io.crate.protocols.http.HttpAuthenticator;
 import io.crate.protocols.http.HttpHandler;
@@ -132,7 +133,7 @@ public class SqlHttpHandler extends HttpHandler<FullHttpRequest> {
         }
 
         ByteBuf content = request.content();
-        ByteBuf resultBuffer = ctx.alloc().buffer();
+        ByteBuf resultBuffer = AccountingByteBufAllocator.unaccounted(ctx.alloc()).buffer();
         handleSQLRequest(session, resultBuffer, content, paramContainFlag(parameters, "types"))
             .whenComplete((_, t) -> {
                 try {

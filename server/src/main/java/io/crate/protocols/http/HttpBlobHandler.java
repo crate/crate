@@ -540,6 +540,16 @@ public class HttpBlobHandler extends HttpHandler<Object> {
     }
 
     @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
+        if (evt instanceof CircuitBreakingRejectionHandler.RequestRejected) {
+            // The rest of the upload is discarded
+            reset();
+            digestBlob = null;
+        }
+        super.userEventTriggered(ctx, evt);
+    }
+
+    @Override
     public void handlerAdded(ChannelHandlerContext ctx) throws Exception {
         this.ctx = ctx;
     }
