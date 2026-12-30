@@ -54,6 +54,7 @@ import org.elasticsearch.index.translog.Translog;
 import org.elasticsearch.indices.IndicesService;
 import org.elasticsearch.threadpool.ThreadPool;
 import org.elasticsearch.transport.TransportService;
+import org.jspecify.annotations.Nullable;
 
 import io.crate.common.annotations.VisibleForTesting;
 import io.crate.common.unit.TimeValue;
@@ -185,6 +186,7 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
             return currentTableVersion != null && currentTableVersion < request.tableVersion();
         }
 
+        @Nullable
         private static Long getTableVersion(ClusterState cs, String indexUUID) {
             // Cast safe because a mapping change indicates it is a table.
             RelationMetadata.Table table = (RelationMetadata.Table) cs.metadata()
@@ -223,9 +225,9 @@ public class ReplayChangesAction extends ActionType<ReplicationResponse> {
             );
         }
 
-        private static boolean isTableVersionUpdated(ClusterState cs, String indexUUID, Long prevVersion) {
+        private static boolean isTableVersionUpdated(ClusterState cs, String indexUUID, @Nullable Long prevVersion) {
             Long currentTableVersion = getTableVersion(cs, indexUUID);
-            if (currentTableVersion == null) {
+            if (currentTableVersion == null || prevVersion == null) {
                 return false;
             }
             return currentTableVersion > prevVersion;
