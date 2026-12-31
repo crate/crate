@@ -135,7 +135,6 @@ public final class Eval extends ForwardingLogicalPlan {
 
         UnaryOperator<Symbol> mapToFetchStubs = fetchRewrite.mapToFetchStubs();
         LinkedHashMap<Symbol, Symbol> newReplacedOutputs = new LinkedHashMap<>();
-        int retainedOutputs = 0;
         for (Symbol output : outputs) {
             Symbol replacedOutput = mapToFetchStubs.apply(output);
             newReplacedOutputs.put(output, replacedOutput);
@@ -143,12 +142,13 @@ public final class Eval extends ForwardingLogicalPlan {
             boolean referencesFetchStub = replacedOutput.any(s -> s instanceof FetchStub);
             if (!referencesFetchStub) {
                 newOutputs.add(output);
-                retainedOutputs++;
             }
         }
         return new FetchRewrite(
             newReplacedOutputs,
-            retainedOutputs > 0 ? Eval.create(newSource, newOutputs) : newSource);
+            // NOTE: An Eval with no retained outputs still needs to be created to hide the source plan's outputs.
+            Eval.create(newSource, newOutputs)
+        );
     }
 
     private ExecutionPlan addEvalProjection(PlannerContext plannerContext,
