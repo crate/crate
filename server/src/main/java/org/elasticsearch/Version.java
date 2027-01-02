@@ -267,6 +267,7 @@ public class Version implements Comparable<Version> {
 
     public static final Version V_6_6_0 = new Version(9_06_00_99, true, org.apache.lucene.util.Version.LUCENE_10_6_1);
 
+    // Dummy change to test EE testing releases
     public static final Version CURRENT = V_6_6_0;
 
     private static final ImmutableOpenIntMap<Version> ID_TO_VERSION;
